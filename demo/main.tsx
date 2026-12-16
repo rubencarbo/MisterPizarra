@@ -44,7 +44,7 @@ function blankItem(): Item {
         t('Cómo empezar'),
         [
           t('Elige qué parte del campo se ve con el botón «Campo»; el botón de arriba a la izquierda lo gira.'),
-          t('Arrastra jugadores, balón y material desde la barra de abajo hasta su sitio.'),
+          t('Toca jugadores, balón y material en la barra de abajo para añadirlos (o arrástralos a su sitio).'),
           t('Dibuja pases y movimientos con las flechas.'),
           t('Al final decide: «Estática» (una sola imagen) o «Con movimiento» (momentos que se animan).'),
         ],
@@ -334,7 +334,7 @@ function Demo() {
                 <b>{t('Desde cero:')}</b> {t('pulsa «+ Pizarra en blanco» y añade jugadores, balón y material.')}
               </li>
               <li>
-                <b>{t('Editar:')}</b> {t('pulsa «Editar». Arrastra fichas desde la barra de abajo hasta su sitio; para moverlas, púlsalas y arrástralas.')}
+                <b>{t('Editar:')}</b> {t('pulsa «Editar». Toca una ficha de la barra de abajo para añadirla (o arrástrala a su sitio); para moverlas, púlsalas y arrástralas.')}
               </li>
               <li>
                 <b>{t('Opciones de una ficha:')}</b> {t('un toque la selecciona; dos toques (o doble clic) muestran encima sus opciones: dorsal, color, duplicar, borrar…')}

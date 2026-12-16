@@ -18,9 +18,11 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
 - **Campo quieto**: un dedo nunca mueve el campo. Para moverlo o ampliarlo se
   usan dos dedos (arrastrar para mover, pellizcar para ampliar); con ratón,
   Ctrl + rueda para ampliar y botón derecho o central para mover.
-- **Editar es arrastrar**: para añadir una ficha se pulsa en la barra inferior
-  y se arrastra hasta su sitio en el campo; para mover una ficha se pulsa
-  sobre ella y se arrastra.
+- **Añadir con un toque**: al tocar una ficha de la barra inferior se añade en
+  un sitio coherente de la parte visible del campo (rojos en su campo, azules
+  en el contrario, balón al centro, conos en cuadrado, porterías en los
+  extremos…) sin taparse con otras; también se puede arrastrar hasta su sitio.
+  Para mover una ficha se pulsa sobre ella y se arrastra.
 - **Un toque selecciona, dos toques abren sus opciones**: con doble toque (o
   doble clic) aparece encima una barra pequeña con lo único que se puede hacer
   con ella (dorsal, color, duplicar, borrar…).

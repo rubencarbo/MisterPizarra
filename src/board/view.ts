@@ -9,7 +9,7 @@
 import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, Orientation, PitchSettings, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
 import { isPlaced } from './model';
 import { t } from '../i18n';
-import { fitCamera, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, tokenRadius, viewRect, viewUnit } from './geometry';
+import { fitCamera, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, type Rect, tokenRadius, viewRect, viewUnit, PITCH_L, PITCH_W } from './geometry';
 import { buildScene, type SceneItem } from './scene';
 import { drawScene } from './render-canvas';
 import { hitTest, itemsInRect, orientedBounds } from './hit';
@@ -103,6 +103,35 @@ export interface BoardViewOptions {
   touchScroll?: boolean;
 }
 
+/**
+ * Sitios «coherentes» para lo que se añade con un toque, en fracciones de la
+ * zona de juego visible (u: a lo largo, desde la portería propia; v: a lo ancho).
+ * El equipo A (rojo) ocupa su campo, el B (azul) el contrario, en espejo; el
+ * balón va al centro y el material forma figuras habituales de los ejercicios.
+ */
+type Slot = readonly [number, number];
+const TEAM_SLOTS: Slot[] = [
+  [0.3, 0.5], [0.3, 0.25], [0.3, 0.75], [0.42, 0.37], [0.42, 0.63], [0.18, 0.37],
+  [0.18, 0.63], [0.42, 0.12], [0.42, 0.88], [0.18, 0.12], [0.18, 0.88],
+];
+const mirror = (sl: Slot[]): Slot[] => sl.map(([u, v]) => [1 - u, v] as const);
+const ROW_SLOTS: Slot[] = [0.1, 0.9].flatMap((v) => [0.3, 0.4, 0.5, 0.6, 0.7].map((u): Slot => [u, v]));
+function placeSlots(kind: PlaceKind): Slot[] {
+  if (kind === 'player:A') return TEAM_SLOTS;
+  if (kind === 'player:B') return mirror(TEAM_SLOTS);
+  if (kind === 'player:C') return [[0.5, 0.3], [0.5, 0.7], [0.5, 0.12], [0.5, 0.88], [0.6, 0.5], [0.4, 0.5]];
+  if (kind === 'gk:A') return [[0.04, 0.5]];
+  if (kind === 'gk:B') return [[0.96, 0.5]];
+  if (kind === 'ball') return [[0.5, 0.5], [0.45, 0.42], [0.55, 0.58]];
+  if (kind === 'text') return [[0.5, 0.08]];
+  // Los conos marcan el espacio: esquinas y mitades de los lados.
+  if (kind === 'eq:cone') return [[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88], [0.5, 0.12], [0.5, 0.88], [0.12, 0.5], [0.88, 0.5]];
+  if (kind === 'eq:goal') return [[0, 0.5], [1, 0.5]];
+  if (kind === 'eq:minigoal') return [[0.02, 0.5], [0.98, 0.5], [0.02, 0.2], [0.98, 0.2], [0.02, 0.8], [0.98, 0.8]];
+  if (kind === 'eq:flag') return [[0, 0], [1, 0], [1, 1], [0, 1]];
+  return ROW_SLOTS;
+}
+
 /** Radio mínimo de una ficha en pantalla (px CSS) para que se vea y se pueda tocar. */
 const MIN_TOKEN_PX = { coarse: 13, fine: 10 };
 const coarsePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -140,6 +169,11 @@ export class BoardView {
    * doble toque lo abre. Se cierra solo cuando cambia la selección.
    */
   menuOpen = false;
+  /**
+   * Zonas de la pantalla (px del lienzo) tapadas por botones encima del campo:
+   * lo que se añade con un toque no se pone debajo.
+   */
+  reserved: () => { x: number; y: number; w: number; h: number }[] = () => [];
   /** Orientación solo de la vista (sin tocar el documento), para quien no edita. */
   viewOrientation: Orientation | null = null;
   frameIndex = 0;
@@ -544,19 +578,25 @@ export class BoardView {
   }
 
   /**
-   * Añade un objeto de la paleta en un punto (o en el centro visible, sin
-   * taparse con otro) y lo deja seleccionado. Devuelve su id.
+   * Añade un objeto de la paleta en un punto o, sin punto, en un sitio
+   * coherente de la parte visible del campo (sin taparse con otro), y lo deja
+   * seleccionado. Devuelve su id.
    */
   addAt(kind: PlaceKind, at?: Pt): string {
     this.pause();
-    let p = this.snap(at ?? this.freeSpot(this.visibleCenter()));
+    const area = at ? null : this.playArea();
+    let p = this.snap(at ?? this.smartSpot(kind, area!));
     let obj: BoardObject;
     if (kind === 'ball') obj = makeBall(p);
     else if (kind === 'text') obj = makeText(p);
     else if (kind.startsWith('player:')) obj = makePlayer(this.doc, p, kind.slice(7) as TeamSide);
     else if (kind.startsWith('gk:')) obj = makePlayer(this.doc, p, kind.slice(3) as TeamSide, true);
-    else if (kind.startsWith('eq:')) obj = makeEquipment(kind.slice(3) as EquipmentKind, p);
-    else {
+    else if (kind.startsWith('eq:')) {
+      const eq = makeEquipment(kind.slice(3) as EquipmentKind, p);
+      // Las porterías miran hacia dentro de la zona de juego.
+      if (area && (eq.kind === 'goal' || eq.kind === 'minigoal')) eq.rotation = p.x < area.x + area.w / 2 ? 180 : 0;
+      obj = eq;
+    } else {
       const u = viewUnit(this.doc.pitch);
       const half = { x: 9 * u, y: 6.5 * u };
       p = at ?? this.visibleCenter();
@@ -571,16 +611,57 @@ export class BoardView {
     return o.id;
   }
 
+  /** Parte del campo (o del espacio libre) que se ve ahora en pantalla. */
+  private playArea(): Rect {
+    this.ensureScene();
+    const pitch = this.doc.pitch;
+    const field: Rect = pitch.view === 'free' ? { x: 0, y: 0, w: pitch.freeSize.w, h: pitch.freeSize.h } : { x: 0, y: 0, w: PITCH_L, h: PITCH_W };
+    const cut = (a: Rect, b: Rect): Rect | null => {
+      const x = Math.max(a.x, b.x);
+      const y = Math.max(a.y, b.y);
+      const w = Math.min(a.x + a.w, b.x + b.w) - x;
+      const h = Math.min(a.y + a.h, b.y + b.h) - y;
+      return w > 2 && h > 2 ? { x, y, w, h } : null;
+    };
+    const shown = cut(viewRect(pitch), field) ?? field;
+    const cs = [this.world({ x: 0, y: 0 }), this.world({ x: this.width, y: 0 }), this.world({ x: 0, y: this.height }), this.world({ x: this.width, y: this.height })];
+    const xs = cs.map((c) => c.x);
+    const ys = cs.map((c) => c.y);
+    const onScreen = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    return cut(shown, onScreen) ?? shown;
+  }
+
+  /** Sitio coherente para un objeto nuevo (ver `placeSlots`). */
+  private smartSpot(kind: PlaceKind, area: Rect): Pt {
+    const r = this.shownTokenRadius() * 2.3;
+    const slots = placeSlots(kind).map(([u, v]) => ({ x: area.x + area.w * u, y: area.y + area.h * v }));
+    // Portero y portería pueden estar juntos: no se estorban al buscar sitio.
+    const isGoal = (o: BoardObject) => o.type === 'equipment' && (o.kind === 'goal' || o.kind === 'minigoal');
+    const isKeeper = (o: BoardObject) => o.type === 'player' && !!o.goalkeeper;
+    const ignore = kind.startsWith('gk:') ? isGoal : kind === 'eq:goal' || kind === 'eq:minigoal' ? isKeeper : undefined;
+    const m = this.tokenPx();
+    const rs = this.reserved();
+    const hidden = (p: Pt) => {
+      const sp = toScreen(this.cam, p);
+      return rs.some((b) => sp.x > b.x - m && sp.x < b.x + b.w + m && sp.y > b.y - m && sp.y < b.y + b.h + m);
+    };
+    for (const p of slots) if (!this.taken(p, r, ignore) && !hidden(p)) return p;
+    return this.freeSpot(slots.find((p) => !hidden(p)) ?? this.visibleCenter());
+  }
+
+  private taken(p: Pt, r: number, ignore?: (o: BoardObject) => boolean): boolean {
+    const st = this.state;
+    return this.doc.objects.some((o) => {
+      if (!isPlaced(o) || ignore?.(o)) return false;
+      const at = this.placedPos(o, st);
+      return Math.hypot(at.x - p.x, at.y - p.y) < r;
+    });
+  }
+
   /** Busca un hueco libre cerca de un punto para no apilar objetos nuevos. */
   private freeSpot(c: Pt): Pt {
     const r = this.shownTokenRadius() * 2.3;
-    const st = this.state;
-    const taken = (p: Pt) =>
-      this.doc.objects.some((o) => {
-        if (!isPlaced(o)) return false;
-        const at = this.placedPos(o, st);
-        return Math.hypot(at.x - p.x, at.y - p.y) < r;
-      });
+    const taken = (p: Pt) => this.taken(p, r);
     if (!taken(c)) return c;
     for (let ring = 1; ring < 6; ring++) {
       for (let k = 0; k < 8; k++) {

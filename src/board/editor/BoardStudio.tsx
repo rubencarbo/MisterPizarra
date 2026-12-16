@@ -2,9 +2,10 @@
  * BoardStudio: pizarra con modo ver y modo editar, pensada para el dedo.
  *
  * - El campo no se mueve con un dedo: con dos dedos se desplaza y se amplía.
- * - Editar: las fichas se añaden arrastrándolas desde la barra inferior hasta
- *   su sitio en el campo, se mueven pulsando y arrastrando, y las flechas se
- *   dibujan eligiendo el tipo y arrastrando sobre el campo.
+ * - Editar: un toque en una ficha de la barra inferior la añade en un sitio
+ *   coherente del campo (rojos en su campo, azules en el contrario, balón al
+ *   centro…); también se puede arrastrar hasta su sitio. Se mueven pulsando y
+ *   arrastrando, y las flechas se dibujan eligiendo el tipo y arrastrando.
  * - Un toque selecciona; dos toques abren encima una barra con sus opciones.
  * - Arriba a la izquierda, un botón gira el campo (horizontal / vertical).
  *
@@ -41,8 +42,9 @@ export interface BoardStudioProps {
   className?: string;
 }
 
-/** El aviso «toca dos veces…» se muestra pocas veces: luego ya se sabe. */
+/** Los avisos («toca dos veces…», «para moverlo…») se muestran pocas veces: luego ya se sabe. */
 let menuHints = 0;
+let addHints = 0;
 const finePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
 
 /** Texto de ayuda mientras hay una herramienta elegida. */
@@ -103,6 +105,16 @@ export function BoardStudio({
       onEditRequest: (id) => setLabelEdit(id),
       onObjectTap: (id, menu) => onTap.current(id, menu),
     });
+    // Lo que se añade con un toque no cae debajo de los botones del campo.
+    v.reserved = () => {
+      const host = hostRef.current;
+      if (!host?.parentElement) return [];
+      const hb = host.getBoundingClientRect();
+      return [...host.parentElement.querySelectorAll('.st-rotate, .st-zoom')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left - hb.left, y: r.top - hb.top, w: r.width, h: r.height };
+      });
+    };
     setView(v);
     if (viewRef) viewRef.current = v;
     const unsub = v.subscribe(force);
@@ -158,7 +170,10 @@ export function BoardStudio({
     if (!v) return;
     v.addAt(kind, at);
     setSheet(null);
-    if (!at && kind !== 'text') say(t('Arrástralo a su sitio'));
+    if (!at && kind !== 'text' && addHints < 2) {
+      addHints++;
+      say(t('Para moverlo, púlsalo y arrástralo'));
+    }
   };
 
   return (
@@ -194,7 +209,7 @@ export function BoardStudio({
             <button onClick={() => v.setTool('select')}>{t('Cancelar')}</button>
           </div>
         )}
-        {v && editing && empty && !armed && !flash && <div className="st-tip">{t('Arrastra fichas desde la barra de abajo al campo')}</div>}
+        {v && editing && empty && !armed && !flash && <div className="st-tip">{t('Toca una ficha de abajo para añadirla, o arrástrala a su sitio')}</div>}
         {flash && <div className="st-tip">{flash}</div>}
         {v && !editing && canEdit && onEditingChange && (
           <button className="st-edit" onClick={() => onEditingChange(true)}>
@@ -205,7 +220,7 @@ export function BoardStudio({
         {v && <ZoomControls v={v} />}
         {sheet === 'pitch' && v && <PitchSheet v={v} onClose={() => setSheet(null)} />}
         {sheet === 'more' && v && (
-          <MoreSheet level={level} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={(k) => place(k)} onArm={(tool) => (v.tool === tool ? setSheet(null) : arm(tool))} onClose={() => setSheet(null)} />
+          <MoreSheet level={level} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={(k) => place(k)} onArm={arm} onClose={() => setSheet(null)} />
         )}
       </div>
 
@@ -237,9 +252,11 @@ export function BoardStudio({
 }
 
 // ---------------------------------------------------------------------------
-// Paleta: para añadir algo se arrastra desde la barra hasta su sitio en el campo.
-// Un toque solo recuerda cómo se hace (con teclado, Intro lo pone en el centro).
+// Paleta: un toque añade el elemento en un sitio coherente; arrastrarlo lo deja
+// donde se suelte. Con el dedo, un gesto casi horizontal desplaza la barra.
 // ---------------------------------------------------------------------------
+
+type TileGesture = { x: number; y: number; touch: boolean; scroll0: number; mode: 'drag' | 'scroll' | null };
 
 function PlaceTile({
   item,
@@ -254,24 +271,45 @@ function PlaceTile({
   onPlace: (k: PlaceKind, at?: Pt) => void;
   say: (s: string) => void;
 }) {
-  const start = useRef<{ x: number; y: number; touch: boolean } | null>(null);
+  const start = useRef<TileGesture | null>(null);
   const [drag, setDrag] = useState<{ x: number; y: number; over: boolean } | null>(null);
   const lift = (touch: boolean) => (touch ? 44 : 0); // la ficha se ve por encima del dedo
   const name = item.place?.startsWith('player:') ? teamName(item.place.slice(7) as TeamSide, colors) : t(item.label);
+  const bar = (el: Element) => el.closest('.st-palette') as HTMLElement | null;
 
   return (
     <>
       <button
-        className="st-tile"
+        className="st-tile place"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
-          start.current = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
+          start.current = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', scroll0: bar(e.currentTarget)?.scrollLeft ?? 0, mode: null };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
           const s = start.current;
           if (!s) return;
-          if (!drag && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 8) return;
+          const dx = e.clientX - s.x;
+          const dy = e.clientY - s.y;
+          const b = bar(e.currentTarget);
+          if (!s.mode) {
+            if (Math.hypot(dx, dy) < 8) return;
+            // Hacia el campo (arriba, aunque sea en diagonal) es arrastrar la
+            // ficha; casi en horizontal, con el dedo, es desplazar la barra…
+            // si la barra se puede desplazar hacia ese lado.
+            const canScroll = !!b && (dx > 0 ? b.scrollLeft > 0 : b.scrollLeft < b.scrollWidth - b.clientWidth - 1);
+            s.mode = !s.touch || -dy > Math.abs(dx) * 0.25 || !canScroll ? 'drag' : 'scroll';
+          }
+          if (s.mode === 'scroll') {
+            // Si el dedo sale de la barra hacia el campo, pasa a arrastrar la ficha.
+            if (b && e.clientY < b.getBoundingClientRect().top - 8) {
+              b.scrollLeft = s.scroll0;
+              s.mode = 'drag';
+            } else {
+              if (b) b.scrollLeft = s.scroll0 - dx;
+              return;
+            }
+          }
           const y = e.clientY - lift(s.touch);
           setDrag({ x: e.clientX, y, over: !!v.clientToWorld(e.clientX, y) });
         }}
@@ -279,12 +317,12 @@ function PlaceTile({
           const s = start.current;
           start.current = null;
           if (!s) return;
-          if (drag) {
+          if (s.mode === 'drag') {
             const at = v.clientToWorld(e.clientX, e.clientY - lift(s.touch));
             setDrag(null);
             if (at) onPlace(item.place!, at);
             else say(t('Suéltalo dentro del campo'));
-          } else say(t('Arrastra «{name}» hasta el campo', { name }));
+          } else if (!s.mode) onPlace(item.place!);
         }}
         onPointerCancel={() => {
           start.current = null;
@@ -294,7 +332,7 @@ function PlaceTile({
           // Teclado (Intro / espacio): los toques ya se han atendido arriba.
           if (e.detail === 0) onPlace(item.place!);
         }}
-        title={t('Arrastra «{name}» hasta el campo', { name })}
+        title={t('Toca para añadir o arrastra al campo')}
       >
         <PaletteIcon item={item} colors={colors} />
         <span>{name}</span>
@@ -332,7 +370,6 @@ function MoreSheet({
           <Icon name="x" />
         </button>
       </div>
-      <p className="st-sheet-hint">{t('Elige uno y toca el campo donde lo quieras')}</p>
       {MORE_GROUPS.map((g) => {
         const items = g.items.filter((i) => COMPLEXITY_ORDER[i.level] <= max);
         if (!items.length) return null;
@@ -341,15 +378,7 @@ function MoreSheet({
             <h4>{t(g.title)}</h4>
             <div className="st-grid">
               {items.map((it) => (
-                <button
-                  key={it.key}
-                  className="st-tile"
-                  onClick={(e) => {
-                    // Con teclado (Intro) se pone en el centro; con el dedo o el ratón se elige y se toca el campo.
-                    if (it.place && e.detail === 0) onPlace(it.place);
-                    else onArm((it.place as Tool | undefined) ?? it.tool!);
-                  }}
-                >
+                <button key={it.key} className="st-tile" onClick={() => (it.place ? onPlace(it.place) : onArm(it.tool!))}>
                   <PaletteIcon item={it} colors={colors} />
                   <span>{it.place === 'gk:B' ? `${t('Portero')} ${teamName('B', colors).toLowerCase()}` : t(it.label)}</span>
                 </button>

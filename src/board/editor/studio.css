@@ -330,6 +330,10 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+/* Fichas que se añaden: el gesto lo decide la propia ficha (arrastrar o desplazar la barra). */
+.st-palette .st-tile.place {
+  touch-action: none;
+}
 .st-tile.on {
   background: var(--st-accent);
   color: var(--st-accent-ink);
@@ -387,11 +391,6 @@
   margin: -8px -12px 0;
   padding: 8px 6px 2px 14px;
 }
-.st-sheet-hint {
-  margin: 2px 0 0;
-  font-size: 13px;
-  color: var(--st-muted);
-}
 .st-sheet h4 {
   margin: 10px 0 6px;
   font-size: 12px;
@@ -405,6 +404,8 @@
   gap: 4px;
 }
 .st-grid .st-tile {
+  /* En la hoja «Más» el dedo puede desplazar la lista empezando sobre un elemento. */
+  touch-action: manipulation;
   width: 100%;
   background: var(--st-surface-2);
 }

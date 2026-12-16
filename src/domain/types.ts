@@ -24,8 +24,39 @@ export interface Team {
   crest?: string; // dataURL de la imagen del escudo
   coachName?: string;
   coachContact?: string;
+  /**
+   * Control de acceso (backend Firebase). Quien crea el equipo es su
+   * propietario; el resto del cuerpo técnico entra con una invitación.
+   */
+  ownerUid?: string;
+  memberUids?: string[];
+  members?: Record<string, TeamMember>;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Cuenta con acceso al equipo y permisos según su función. */
+export interface TeamMember {
+  name: string;
+  role: string;
+  email?: string;
+  permissions: StaffPermissions;
+  /** Ficha del cuerpo técnico vinculada a esta cuenta. */
+  staffId?: ID;
+  joinedAt: number;
+}
+
+/** Invitación para que otro miembro del cuerpo técnico se una al equipo. */
+export interface Invite {
+  code: string;
+  teamId: ID;
+  teamName: string;
+  role: string;
+  permissions: StaffPermissions;
+  staffId?: ID;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
 }
 
 /** Pauta recurrente de entrenamiento (un día de la semana con horario). */

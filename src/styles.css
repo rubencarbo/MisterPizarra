@@ -1436,3 +1436,76 @@ table.table {
     max-width: none;
   }
 }
+
+/* ------------------------------------------------------------ acceso y cuenta */
+.link {
+  background: none;
+  border: 0;
+  padding: 6px 0;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.divider-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.divider-text::before,
+.divider-text::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.form-error {
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+.center {
+  text-align: center;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.12em;
+}
+.login {
+  max-width: 440px;
+}
+.invite-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px dashed var(--line);
+  user-select: all;
+}
+.btn.block {
+  width: 100%;
+  justify-content: center;
+}
+.boot {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+.boot img {
+  width: 56px;
+  height: 56px;
+  opacity: 0.7;
+  animation: boot-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes boot-pulse {
+  to {
+    opacity: 0.25;
+    transform: scale(0.94);
+  }
+}

@@ -1,0 +1,162 @@
+rules_version = '2';
+
+// Reglas de seguridad de Mister Pizarra.
+//
+// - Solo las cuentas del cuerpo técnico de un equipo (memberUids) acceden a
+//   sus datos. El propietario (quien lo creó) tiene todos los permisos.
+// - Cada miembro tiene permisos por función (members.{uid}.permissions). Los
+//   datos personales de jugadores (plantilla, asistencia, disponibilidad y
+//   convocatorias) solo los ve quien tiene "viewPlayers": muchos son menores.
+// - Se entra en un equipo con una invitación vigente creada por alguien con
+//   permiso de configuración; la invitación fija la función y los permisos.
+// - Todo lo no permitido de forma explícita está denegado.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function teamPath(teamId) {
+      return /databases/$(database)/documents/teams/$(teamId);
+    }
+
+    // Estado del equipo antes de la petición (lecturas) y después de ella
+    // (escrituras: permite crear el equipo y sus datos en el mismo lote).
+    function teamNow(teamId) {
+      return get(teamPath(teamId)).data;
+    }
+
+    function teamAfter(teamId) {
+      return getAfter(teamPath(teamId)).data;
+    }
+
+    function isOwner(t) {
+      return signedIn() && request.auth.uid == t.ownerUid;
+    }
+
+    function isMember(t) {
+      return signedIn() && request.auth.uid in t.memberUids;
+    }
+
+    function hasPerm(t, perm) {
+      return isOwner(t) || (isMember(t) && t.members[request.auth.uid].permissions.get(perm, false) == true);
+    }
+
+    // ---------------------------------------------------------------- equipo
+
+    function validNewTeam(teamId) {
+      let t = request.resource.data;
+      return t.id == teamId
+        && t.ownerUid == request.auth.uid
+        && t.memberUids == [request.auth.uid]
+        && t.members.keys().hasOnly([request.auth.uid]);
+    }
+
+    // Cambios de quien tiene permiso de configuración: datos del equipo y
+    // permisos del resto. Nadie puede quitar ni modificar al propietario.
+    function managerUpdate() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return hasPerm(before, 'manageSettings')
+        && after.id == before.id
+        && after.ownerUid == before.ownerUid
+        && before.ownerUid in after.memberUids
+        && after.members.keys().toSet() == after.memberUids.toSet()
+        && (isOwner(before) || after.members[before.ownerUid] == before.members[before.ownerUid]);
+    }
+
+    // Unirse con una invitación: solo se añade a sí mismo, con la función y
+    // los permisos que fija la invitación.
+    function joining() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let uid = request.auth.uid;
+      let inv = get(/databases/$(database)/documents/invites/$(after.joinInvite)).data;
+      return !(uid in before.memberUids)
+        && after.diff(before).affectedKeys().hasOnly(['memberUids', 'members', 'joinInvite'])
+        && after.memberUids.toSet() == before.memberUids.toSet().union([uid].toSet())
+        && after.memberUids.size() == before.memberUids.size() + 1
+        && after.members.diff(before.members).affectedKeys().hasOnly([uid])
+        && after.members[uid].keys().hasOnly(['name', 'email', 'role', 'permissions', 'staffId', 'joinedAt'])
+        && inv.teamId == before.id
+        && inv.expiresAt > request.time.toMillis()
+        && after.members[uid].role == inv.role
+        && after.members[uid].permissions == inv.permissions
+        && after.members[uid].get('staffId', null) == inv.get('staffId', null);
+    }
+
+    // Salir del equipo (el propietario no puede).
+    function leaving() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let uid = request.auth.uid;
+      return uid in before.memberUids
+        && uid != before.ownerUid
+        && after.diff(before).affectedKeys().hasOnly(['memberUids', 'members'])
+        && after.memberUids.toSet() == before.memberUids.toSet().difference([uid].toSet())
+        && !(uid in after.members);
+    }
+
+    match /teams/{teamId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
+      allow create: if signedIn() && validNewTeam(teamId);
+      allow update: if signedIn() && (managerUpdate() || joining() || leaving());
+      allow delete: if isOwner(resource.data);
+
+      // ------------------------------------------------------ datos del equipo
+
+      function readPerm(col) {
+        return col in ['players', 'attendance', 'availability', 'callups'] ? 'viewPlayers'
+          : col in ['seasons', 'events'] ? 'viewCalendar'
+          : '';
+      }
+
+      function canRead(col) {
+        let t = teamNow(teamId);
+        let perm = readPerm(col);
+        return isMember(t) && (perm == '' || hasPerm(t, perm));
+      }
+
+      function canWrite(col, data) {
+        let t = teamAfter(teamId);
+        return col == 'seasons' ? hasPerm(t, 'manageSettings')
+          : col == 'events' ? hasPerm(t, 'editEvents')
+          : col == 'players' ? hasPerm(t, 'editPlayers')
+          : col == 'staff' ? hasPerm(t, 'manageSettings')
+          : col == 'attendance' ? hasPerm(t, 'manageAttendance')
+          : col == 'availability' ? (hasPerm(t, 'manageCallups') || hasPerm(t, 'manageAttendance'))
+          : col == 'callups' ? hasPerm(t, 'manageCallups')
+          : col == 'exercises' ? hasPerm(t, 'editExercises')
+          : col == 'sessions' ? hasPerm(t, 'editSessions')
+          : col == 'boards' ? hasPerm(t, data.get('kind', 'tactic') == 'exercise' ? 'editExercises' : 'editTactics')
+          : col == 'settings' ? hasPerm(t, 'manageSettings')
+          : false;
+      }
+
+      match /{col}/{docId} {
+        allow read: if signedIn() && canRead(col);
+        allow create, update: if signedIn()
+          && request.resource.data.teamId == teamId
+          && canWrite(col, request.resource.data);
+        allow delete: if signedIn() && canWrite(col, resource.data);
+      }
+    }
+
+    // ----------------------------------------------------------- invitaciones
+
+    match /invites/{code} {
+      // Quien conoce el código puede leerla (el código es el secreto).
+      allow get: if signedIn();
+      allow list: if signedIn() && hasPerm(teamNow(resource.data.teamId), 'manageSettings');
+      allow create: if signedIn()
+        && request.resource.data.code == code
+        && code.size() >= 8
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.expiresAt <= request.time.toMillis() + 8 * 86400000
+        && hasPerm(teamNow(request.resource.data.teamId), 'manageSettings');
+      allow delete: if signedIn() && hasPerm(teamNow(resource.data.teamId), 'manageSettings');
+    }
+  }
+}

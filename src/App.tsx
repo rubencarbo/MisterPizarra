@@ -1,7 +1,11 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Icon } from './ui/Icon';
-import { UIProvider } from './ui/ui';
+import { Empty, UIProvider, useUI } from './ui/ui';
+import { onWriteError } from './data/backend';
+import { Login } from './pages/Login';
+import { useUser } from './data/auth';
+import type { StoreUser } from './data/store';
 import { TeamProvider, useLoadTeam } from './state/team';
 import { Setup } from './pages/Setup';
 import { Today } from './pages/Today';
@@ -87,14 +91,53 @@ function Shell({ teamName, season }: { teamName: string; season: string }) {
 }
 
 function Root() {
-  const r = useLoadTeam();
-  if (!r) return null; // cargando IndexedDB (instantáneo en la práctica)
+  const user = useUser();
+  if (user === undefined) return <Loading />;
+  if (!user) return <Login />;
+  return <TeamRoot user={user} />;
+}
+
+function TeamRoot({ user }: { user: StoreUser }) {
+  const r = useLoadTeam(user);
+  if (!r) return <Loading />;
   if (r.state === 'empty') return <Setup />;
-  if (r.state === 'no-season') return <Setup existingTeam={r.team} />;
+  if (r.state === 'no-season') {
+    if (r.me.permissions.manageSettings) return <Setup existingTeam={r.team} />;
+    return (
+      <div className="wizard">
+        <Empty icon="calendar" title={`${r.team.name} aún no tiene temporada`}>
+          Cuando el entrenador principal la configure, aparecerá aquí.
+        </Empty>
+      </div>
+    );
+  }
   return (
     <TeamProvider value={r.ctx}>
       <Shell teamName={r.ctx.team.name} season={r.ctx.season.name} />
     </TeamProvider>
+  );
+}
+
+/** Avisa si el servidor rechaza un cambio que ya se había aplicado en local. */
+function WriteErrors() {
+  const ui = useUI();
+  useEffect(
+    () =>
+      onWriteError((e) => {
+        console.error(e);
+        const code = (e as { code?: string })?.code;
+        ui.toast(code === 'permission-denied' ? 'No tienes permiso para ese cambio: no se ha guardado.' : 'No se pudo guardar un cambio en la nube.');
+      }),
+    [ui],
+  );
+  return null;
+}
+
+function Loading() {
+  return (
+    <div className="boot" role="status" aria-label="Cargando">
+      <img src="./icon.svg" alt="" />
+    </div>
   );
 }
 
@@ -109,6 +152,7 @@ if (typeof window !== 'undefined' && !sessionStorage.getItem('mp-opened')) {
 export function App() {
   return (
     <UIProvider>
+      <WriteErrors />
       <HashRouter>
         <Root />
       </HashRouter>

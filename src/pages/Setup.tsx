@@ -3,11 +3,13 @@ import type { Team, TrainingSlot } from '../domain/types';
 import { CATEGORIES } from '../domain/defaults';
 import { todayISO } from '../domain/dates';
 import { defaultSeasonDates } from '../domain/season';
-import { createSeason, createTeam } from '../db/repo';
+import { createSeason, createTeam } from '../data/repo';
 import { Field, Toggle, useUI } from '../ui/ui';
 import { Icon } from '../ui/Icon';
 import { SlotEditor } from './SlotEditor';
 import { ImportBackupButton } from './more/DataPage';
+import { JoinTeamButton } from './JoinTeam';
+import { backend } from '../data/backend';
 import { uid } from '../domain/id';
 
 /**
@@ -22,7 +24,8 @@ export function Setup({ existingTeam }: { existingTeam?: Team }) {
   const [name, setName] = useState(existingTeam?.name ?? '');
   const [clubName, setClub] = useState(existingTeam?.clubName ?? '');
   const [category, setCategory] = useState(existingTeam?.category ?? 'Alevín');
-  const [coachName, setCoach] = useState('');
+  const cloud = backend().mode === 'cloud';
+  const [coachName, setCoach] = useState(cloud ? (backend().auth.current()?.name ?? '') : '');
   const [primary, setPrimary] = useState('#166534');
   const [secondary, setSecondary] = useState('#ffffff');
   const [seasonName, setSeasonName] = useState(def.name);
@@ -184,8 +187,10 @@ export function Setup({ existingTeam }: { existingTeam?: Team }) {
               hint="66 ejercicios habituales con diagrama editable (calentamiento, rondos, finalización, defensa, estrategia…). Puedes editarlos o borrarlos."
             />
             <p className="muted small">
-              Tus datos se guardan en este dispositivo. Desde <strong>Más → Datos y copias</strong> puedes exportar una copia de seguridad en cualquier
-              momento.
+              {cloud
+                ? 'Tus datos se guardan en tu cuenta y se sincronizan entre tus dispositivos; también puedes trabajar sin conexión. '
+                : 'Tus datos se guardan en este dispositivo. '}
+              Desde <strong>Más → Datos y copias</strong> puedes exportar una copia de seguridad en cualquier momento.
             </p>
           </>
         )}
@@ -210,9 +215,22 @@ export function Setup({ existingTeam }: { existingTeam?: Team }) {
         </div>
       </div>
       {!existingTeam && (
-        <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}>
-          <span className="muted small">¿Ya tienes una copia de seguridad?</span>
-          <ImportBackupButton />
+        <div className="stack" style={{ alignItems: 'center', marginTop: 16 }}>
+          {cloud && (
+            <div className="row" style={{ justifyContent: 'center' }}>
+              <span className="muted small">¿Te ha invitado otro entrenador?</span>
+              <JoinTeamButton className="btn ghost" />
+            </div>
+          )}
+          <div className="row" style={{ justifyContent: 'center' }}>
+            <span className="muted small">¿Ya tienes una copia de seguridad?</span>
+            <ImportBackupButton />
+          </div>
+          {cloud && (
+            <button className="link small" onClick={() => backend().auth.signOut()}>
+              Cerrar sesión ({backend().auth.current()?.email ?? backend().auth.current()?.name})
+            </button>
+          )}
         </div>
       )}
     </div>

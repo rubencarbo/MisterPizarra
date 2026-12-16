@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PREDEFINED } from '../src/domain/predefined';
-import { buildPredefined } from '../src/domain/seed';
+import { buildPredefined } from '../src/domain/buildPredefined';
 import { totalDuration } from '../src/board/animation';
 
 describe('biblioteca inicial', () => {

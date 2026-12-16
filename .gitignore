@@ -6,3 +6,9 @@ coverage
 test-results
 playwright-report
 dist-demo
+.firebase
+.firebaserc
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.env

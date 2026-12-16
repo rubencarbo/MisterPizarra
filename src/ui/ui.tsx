@@ -20,12 +20,16 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  // Referencia estable: si el oyente se re-suscribiera en cada render, un render
+  // provocado por otro oyente de la misma pulsación lo perdería.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

@@ -5,6 +5,9 @@ import { localBackend, setBackend, store } from '../src/data/backend';
 import {
   createTeam,
   deleteEvent,
+  deletePlayer,
+  newPlayer,
+  saveSeasonAndSync,
   deleteTeam,
   duplicateExercise,
   editSeriesEvent,
@@ -124,6 +127,35 @@ describe('repositorio sobre el almacén local', () => {
     expect(changed.map((e) => e.date).sort()).toEqual(['2026-09-15', '2026-09-22', '2026-09-29']);
     await r.undo();
     expect((await store().list<CalendarEvent>(id, 'events')).every((e) => e.start === '18:00')).toBe(true);
+  });
+
+  it('borrar un jugador elimina sus registros y se puede deshacer', async () => {
+    const id = await createTeam(input());
+    const p = newPlayer(id, { firstName: 'Leo', dorsal: 10 });
+    await put('players', p);
+    const [ev] = await store().list<CalendarEvent>(id, 'events');
+    await put('attendance', { eventId: ev.id, playerId: p.id, teamId: id, date: ev.date, status: 'present', updatedAt: 1 } as Attendance);
+    await put('attendance', { eventId: ev.id, playerId: 'otro', teamId: id, date: ev.date, status: 'present', updatedAt: 1 } as Attendance);
+    const undo = await deletePlayer(p);
+    expect(await store().get(id, 'players', p.id)).toBeUndefined();
+    expect((await store().list<Attendance>(id, 'attendance')).map((a) => a.playerId)).toEqual(['otro']);
+    await undo();
+    expect(await store().get(id, 'players', p.id)).toBeTruthy();
+    expect(await store().list(id, 'attendance')).toHaveLength(2);
+  });
+
+  it('acortar la temporada quita los entrenamientos sin datos y conserva los que tienen', async () => {
+    const id = await createTeam(input());
+    const [season] = await store().list<Season>(id, 'seasons');
+    const evs = (await store().list<CalendarEvent>(id, 'events')).sort((a, b) => a.date.localeCompare(b.date));
+    const last = evs.at(-1)!; // 29 de septiembre: con asistencia
+    await put('attendance', { eventId: last.id, playerId: 'p1', teamId: id, date: last.date, status: 'present', updatedAt: 1 } as Attendance);
+    const r = await saveSeasonAndSync({ ...season, endDate: '2026-09-10' });
+    expect(r.removed).toBe(2); // 15 y 22
+    const dates = (await store().list<CalendarEvent>(id, 'events')).filter((e) => !e.removed).map((e) => e.date).sort();
+    expect(dates).toEqual(['2026-09-01', '2026-09-08', '2026-09-29']);
+    const longer = await saveSeasonAndSync({ ...season, endDate: '2026-10-06' });
+    expect(longer.created).toBe(3); // 15, 22 y 6 de octubre
   });
 
   it('la biblioteca inicial no se duplica y duplicar copia también la pizarra', async () => {

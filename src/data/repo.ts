@@ -10,6 +10,7 @@ import type {
   Callup,
   Exercise,
   ISODate,
+  Player,
   Season,
   Session,
   StaffMember,
@@ -176,11 +177,23 @@ export async function createSeason(teamId: string, s: Omit<Season, 'id' | 'teamI
 
 const seasonEvents = (season: Season) => store().list<CalendarEvent>(season.teamId, 'events', [['seasonId', '==', season.id]]);
 
-/** Guarda la temporada y sincroniza sus entrenamientos generados. */
-export async function saveSeasonAndSync(season: Season): Promise<{ created: number; updated: number }> {
-  const { create, update } = planSeason(season, await seasonEvents(season));
-  await store().commit([setOp('seasons', season.teamId, season), ...[...create, ...update].map((e) => setOp('events', season.teamId, e))]);
-  return { created: create.length, updated: update.length };
+/**
+ * Guarda la temporada y sincroniza sus entrenamientos generados. Si las
+ * fechas se acortan, los entrenamientos habituales que quedan fuera se
+ * eliminan salvo que tengan datos (asistencia, sesión…).
+ */
+export async function saveSeasonAndSync(season: Season): Promise<{ created: number; updated: number; removed: number }> {
+  const evs = await seasonEvents(season);
+  const outside = evs.filter((e) => e.seriesId && !e.removed && (e.date < season.startDate || e.date > season.endDate));
+  const withData = await eventsWithData(season.teamId, outside.map((e) => e.id));
+  const drop = outside.filter((e) => !withData.has(e.id));
+  const { create, update } = planSeason(season, evs);
+  await store().commit([
+    setOp('seasons', season.teamId, season),
+    ...[...create, ...update].map((e) => setOp('events', season.teamId, e)),
+    ...drop.map((e) => delOp('events', season.teamId, e.id)),
+  ]);
+  return { created: create.length, updated: update.length, removed: drop.length };
 }
 
 /** Eventos con datos asociados (asistencia, convocatoria, disponibilidad o sesión). */
@@ -301,6 +314,39 @@ export function saveStaff(staff: StaffMember, team: Team) {
 export function removeMember(team: Team, memberUid: string) {
   if (memberUid === team.ownerUid) throw new Error('El propietario no se puede quitar');
   return store().commit([{ kind: 'member', teamId: team.id, uid: memberUid, member: null }], { confirm: backend().mode === 'cloud' });
+}
+
+// ---------------------------------------------------------------------------
+// Jugadores
+// ---------------------------------------------------------------------------
+
+export function newPlayer(teamId: string, partial: Partial<Player> = {}): Player {
+  const now = Date.now();
+  return { id: uid(), teamId, firstName: '', lastName: '', positions: [], active: true, createdAt: now, updatedAt: now, ...partial };
+}
+
+/** Elimina definitivamente un jugador y sus registros (asistencia, disponibilidad, convocatorias). */
+export async function deletePlayer(p: Player): Promise<() => Promise<void>> {
+  const t = p.teamId;
+  const by: Cond[] = [['playerId', '==', p.id]];
+  const [att, av, cal] = await Promise.all([
+    store().list<Attendance>(t, 'attendance', by),
+    store().list<Availability>(t, 'availability', by),
+    store().list<Callup>(t, 'callups', by),
+  ]);
+  await store().commit([
+    delOp('players', t, p.id),
+    ...att.map((r) => delOp('attendance', t, docId('attendance', { ...r }))),
+    ...av.map((r) => delOp('availability', t, docId('availability', { ...r }))),
+    ...cal.map((r) => delOp('callups', t, docId('callups', { ...r }))),
+  ]);
+  return () =>
+    store().commit([
+      setOp('players', t, p),
+      ...att.map((r) => setOp('attendance', t, r)),
+      ...av.map((r) => setOp('availability', t, r)),
+      ...cal.map((r) => setOp('callups', t, r)),
+    ]);
 }
 
 // ---------------------------------------------------------------------------

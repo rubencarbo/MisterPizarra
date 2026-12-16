@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import type { CalendarEvent, Player } from '../domain/types';
 import { EVENT_TYPE_ICON, EVENT_TYPE_LABELS, MATCH_STATUS_LABELS } from '../domain/defaults';
 import { Icon } from '../ui/Icon';
+import { svgDataUrl } from '../board/render-svg';
 
 export function eventTitle(e: CalendarEvent): string {
   if (e.type === 'match' && e.match) return `${e.match.home ? '' : '@ '}${e.match.opponent || 'Rival por definir'}`;
@@ -94,4 +95,13 @@ export function Avatar({ p, size }: { p: Player; size?: 'lg' }) {
 
 export function sortPlayers(a: Player, b: Player): number {
   return (a.number ?? 999) - (b.number ?? 999) || a.firstName.localeCompare(b.firstName);
+}
+
+/** Miniatura de una pizarra (SVG guardado con la pizarra). */
+export function Thumb({ svg, className = 'ex-thumb' }: { svg?: string; className?: string }) {
+  return (
+    <span className={className + (svg ? '' : ' none')} aria-hidden>
+      {svg ? <img src={svgDataUrl(svg)} alt="" loading="lazy" /> : <Icon name="board" />}
+    </span>
+  );
 }

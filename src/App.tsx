@@ -16,14 +16,13 @@ import { PlayerPage } from './pages/team/PlayerPage';
 import { PrepPage } from './pages/prep/PrepPage';
 import { ExercisePage } from './pages/prep/ExercisePage';
 import { SessionPage } from './pages/prep/SessionPage';
-import { MorePage } from './pages/more/MorePage';
+import { MorePage, NewSeasonPage, NewTeamPage } from './pages/more/MorePage';
 import { SettingsPage } from './pages/more/SettingsPage';
 import { SeasonPage } from './pages/more/SeasonPage';
 import { StatsPage } from './pages/more/StatsPage';
 import { HistoryPage } from './pages/more/HistoryPage';
 import { WeeklyPlanPage } from './pages/more/WeeklyPlanPage';
 import { DataPage } from './pages/more/DataPage';
-import { NewSeasonPage } from './pages/more/NewSeasonPage';
 
 // El editor gráfico se carga bajo demanda (incluye el exportador de vídeo).
 const BoardEditor = lazy(() => import('./board/editor/BoardEditor'));
@@ -79,6 +78,7 @@ function Shell({ teamName, season }: { teamName: string; season: string }) {
           <Route path="/mas/ajustes" element={<SettingsPage />} />
           <Route path="/mas/temporada" element={<SeasonPage />} />
           <Route path="/mas/temporada/nueva" element={<NewSeasonPage />} />
+          <Route path="/mas/equipo/nuevo" element={<NewTeamPage />} />
           <Route path="/mas/estadisticas" element={<StatsPage />} />
           <Route path="/mas/historial" element={<HistoryPage />} />
           <Route path="/mas/plan-semanal" element={<WeeklyPlanPage />} />

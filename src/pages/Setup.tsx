@@ -16,7 +16,7 @@ import { uid } from '../domain/id';
  * Asistente de configuración inicial (spec 3.2). Solo pide lo necesario y
  * todo es modificable después.
  */
-export function Setup({ existingTeam }: { existingTeam?: Team }) {
+export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team; onCancel?: () => void; onDone?: () => void }) {
   const ui = useUI();
   const def = defaultSeasonDates(todayISO());
   const [step, setStep] = useState(existingTeam ? 1 : 0);
@@ -84,6 +84,7 @@ export function Setup({ existingTeam }: { existingTeam?: Team }) {
           seedExercises: seed,
         });
       }
+      onDone?.();
     } catch (e) {
       console.error(e);
       ui.toast('No se pudo guardar. Inténtalo de nuevo.');
@@ -200,6 +201,10 @@ export function Setup({ existingTeam }: { existingTeam?: Team }) {
             <button className="btn ghost" onClick={() => setStep(step - 1)}>
               <Icon name="left" /> Atrás
             </button>
+          ) : onCancel ? (
+            <button className="btn ghost" onClick={onCancel}>
+              Cancelar
+            </button>
           ) : (
             <span />
           )}
@@ -214,7 +219,7 @@ export function Setup({ existingTeam }: { existingTeam?: Team }) {
           )}
         </div>
       </div>
-      {!existingTeam && (
+      {!existingTeam && !onCancel && (
         <div className="stack" style={{ alignItems: 'center', marginTop: 16 }}>
           {cloud && (
             <div className="row" style={{ justifyContent: 'center' }}>

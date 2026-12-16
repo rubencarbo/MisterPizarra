@@ -28,6 +28,9 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   con ella (dorsal, color, duplicar, borrar…).
 - **Girar el campo**: el botón de arriba a la izquierda alterna entre campo
   horizontal y vertical.
+- **Lápiz**: sigue activo después de cada trazo para dibujar varios seguidos
+  (por ejemplo, una flecha hecha con varias líneas) hasta pulsar «Terminar»
+  o volver a tocar «Lápiz».
 - **Flechas**: Pase, Conducción, Carrera y Lápiz están a mano; el resto de
   flechas, material, zonas y texto, en «Más».
 - **Pizarra en blanco**: se empieza con el campo vacío, se colocan jugadores y

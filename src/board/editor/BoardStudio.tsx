@@ -206,7 +206,7 @@ export function BoardStudio({
         {v && editing && armed && armed !== 'pan' && (
           <div className="st-armed" role="status">
             <span>{t(armedHint(armed))}</span>
-            <button onClick={() => v.setTool('select')}>{t('Cancelar')}</button>
+            <button onClick={() => v.setTool('select')}>{armed === 'draw' ? t('Terminar') : t('Cancelar')}</button>
           </div>
         )}
         {v && editing && empty && !armed && !flash && <div className="st-tip">{t('Toca una ficha de abajo para añadirla, o arrástrala a su sitio')}</div>}

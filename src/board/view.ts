@@ -92,8 +92,9 @@ export interface BoardViewOptions {
   onObjectTap?: (id: string, menu: boolean) => void;
   loop?: boolean;
   /**
-   * Herramientas de dibujo de un solo uso: tras dibujar una línea, zona o
-   * trazo se vuelve a «mover». Por defecto, sí.
+   * Herramientas que no se desactivan solas. Por defecto, tras dibujar una
+   * flecha o una zona se vuelve a «mover»; el lápiz siempre sigue activo
+   * hasta que se termina (se suelen hacer varios trazos seguidos).
    */
   stickyTools?: boolean;
   /**
@@ -1177,8 +1178,10 @@ export class BoardView {
         if (!op.moved && op.tapId === null && this.editable) this.selection = [];
         break;
     }
-    // Herramientas de un solo uso: tras dibujar se vuelve a «mover».
-    if (!this.opts.stickyTools && (op.k === 'line' || op.k === 'zone' || op.k === 'draw')) {
+    // Flechas y zonas son de un solo uso: tras dibujar se vuelve a «mover».
+    // El lápiz no: se suelen hacer varios trazos seguidos (una flecha a mano
+    // con varias líneas…), así que sigue activo hasta que se termina.
+    if (!this.opts.stickyTools && (op.k === 'line' || op.k === 'zone')) {
       this.tool = 'select';
       this.updateCursor();
     }

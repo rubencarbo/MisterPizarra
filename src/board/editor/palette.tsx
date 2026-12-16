@@ -100,7 +100,7 @@ export const DRAW_HINTS: Record<string, string> = {
   press: msg('Arrastra desde quien presiona hasta el rival'),
   defensive: msg('Arrastra el recorrido defensivo'),
   reference: msg('Arrastra para trazar la línea'),
-  draw: msg('Dibuja libremente con el dedo'),
+  draw: msg('Dibuja con el dedo: puedes hacer varios trazos'),
 };
 
 const NAMED: Record<string, string> = {

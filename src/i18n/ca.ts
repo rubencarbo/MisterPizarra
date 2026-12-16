@@ -45,7 +45,6 @@ export const CA: Record<string, string> = {
   "Arrastra desde quien presiona hasta el rival": "Arrossega des de qui pressiona fins al rival",
   "Arrastra el recorrido defensivo": "Arrossega el recorregut defensiu",
   "Arrastra para trazar la línea": "Arrossega per traçar la línia",
-  "Dibuja libremente con el dedo": "Dibuixa lliurement amb el dit",
   "Rojo": "Vermell",
   "Azul": "Blau",
   "Amarillo": "Groc",
@@ -950,4 +949,6 @@ export const CA: Record<string, string> = {
   "Toca una ficha de abajo para añadirla, o arrástrala a su sitio": "Toca una fitxa de sota per afegir-la, o arrossega-la al seu lloc",
   "Toca jugadores, balón y material en la barra de abajo para añadirlos (o arrástralos a su sitio).": "Toca jugadors, pilota i material a la barra de sota per afegir-los (o arrossega’ls al seu lloc).",
   "pulsa «Editar». Toca una ficha de la barra de abajo para añadirla (o arrástrala a su sitio); para moverlas, púlsalas y arrástralas.": "prem «Editar». Toca una fitxa de la barra de sota per afegir-la (o arrossega-la al seu lloc); per moure-les, prem-les i arrossega-les.",
+  "Terminar": "Acabar",
+  "Dibuja con el dedo: puedes hacer varios trazos": "Dibuixa amb el dit: pots fer diversos traços",
 };

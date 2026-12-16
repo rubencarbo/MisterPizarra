@@ -75,6 +75,7 @@ export const ICON_PATHS: Record<string, string> = {
   drag: 'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   rotate: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+  orient: 'M2 10h13v10H2zM8.5 10v10M14 4a6 6 0 0 1 6 6M17.6 7.6l2.4 2.4 2.4-2.4',
   front: 'M8 8h12v12H8zM4 4h12v2M4 4v12h2',
   back: 'M4 4h12v12H4zM20 8v12H8',
   alignl: 'M4 4v16M8 7h10v4H8zM8 14h6v4H8z',

@@ -6,7 +6,7 @@
  * desplazamiento, también con gestos), de las herramientas de edición, del
  * historial (deshacer/rehacer) y de la reproducción de animaciones.
  */
-import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
+import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, Orientation, PitchSettings, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
 import { isPlaced } from './model';
 import { t } from '../i18n';
 import { fitCamera, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, tokenRadius, viewRect, viewUnit } from './geometry';
@@ -69,13 +69,13 @@ interface Handle {
 }
 
 type Op =
-  | { k: 'move'; base: BoardDoc; start: Pt; ids: string[]; primaryStart?: Pt; moved: boolean }
+  | { k: 'move'; base: BoardDoc; start: Pt; ids: string[]; primaryStart?: Pt; moved: boolean; tap?: string; fresh?: boolean }
   | { k: 'pan'; startScreen: Pt; startPan: Pt; moved: boolean; tapId?: string | null }
   | { k: 'marquee'; start: Pt; cur: Pt; baseSel: string[] }
   | { k: 'line'; kind: LineKind; from: Anchor; cur: Pt }
   | { k: 'zone'; shape: 'rect' | 'ellipse'; start: Pt; cur: Pt }
   | { k: 'draw'; pts: number[] }
-  | { k: 'handle'; base: BoardDoc; h: Handle }
+  | { k: 'handle'; base: BoardDoc; h: Handle; startScreen: Pt; moved: boolean }
   | { k: 'erase'; base: BoardDoc }
   | { k: 'pinch'; d0: number; mid0: Pt; zoom0: number; pan0: Pt };
 
@@ -83,8 +83,13 @@ export interface BoardViewOptions {
   editable?: boolean;
   /** Se llama tras cada cambio confirmado (para guardar). */
   onCommit?: (doc: BoardDoc) => void;
-  /** Doble toque sobre un objeto con texto (jugador o texto). */
+  /** Pide escribir el texto de un objeto recién creado (texto). */
   onEditRequest?: (id: string) => void;
+  /**
+   * Toque sobre un objeto sin arrastrarlo: queda seleccionado. `menu` indica
+   * si su menú está abierto (se abre con doble toque).
+   */
+  onObjectTap?: (id: string, menu: boolean) => void;
   loop?: boolean;
   /**
    * Herramientas de dibujo de un solo uso: tras dibujar una línea, zona o
@@ -117,7 +122,8 @@ export class BoardView {
   private pointers = new Map<number, Pt>();
   private op: Op | null = null;
   private opBase: BoardDoc | null = null;
-  private lastTap = { t: 0, id: '' as string | null };
+  private lastTap = { t: 0, id: null as string | null };
+  private menuKey = '';
   private selBefore: string[] = [];
   private scene: SceneItem[] = [];
   private cam!: Camera;
@@ -129,6 +135,13 @@ export class BoardView {
   tool: Tool = 'select';
   style: DrawStyle = { color: '#facc15', width: 0.35, dash: 'solid', arrow: false };
   selection: string[] = [];
+  /**
+   * Menú (barra de opciones) de la selección: un toque solo selecciona, el
+   * doble toque lo abre. Se cierra solo cuando cambia la selección.
+   */
+  menuOpen = false;
+  /** Orientación solo de la vista (sin tocar el documento), para quien no edita. */
+  viewOrientation: Orientation | null = null;
   frameIndex = 0;
   zoom = 1;
   pan: Pt = { x: 0, y: 0 };
@@ -184,7 +197,35 @@ export class BoardView {
   }
 
   private emit() {
+    if (this.menuOpen && this.selection.join(',') !== this.menuKey) this.menuOpen = false;
     for (const l of this.listeners) l();
+  }
+
+  /** Abre (o cierra) el menú de lo seleccionado. */
+  openMenu(open = true) {
+    this.menuOpen = open && this.selection.length > 0;
+    this.menuKey = this.selection.join(',');
+    this.emit();
+  }
+
+  /** Orientación con la que se ve el campo ahora mismo. */
+  get orientation(): Orientation {
+    return this.viewOrientation ?? this.doc.pitch.orientation;
+  }
+
+  /** Gira solo la vista (no cambia el documento). `null` vuelve a la del documento. */
+  setViewOrientation(o: Orientation | null) {
+    this.viewOrientation = o;
+    this.zoom = 1;
+    this.pan = { x: 0, y: 0 };
+    this.invalidate();
+    this.emit();
+  }
+
+  /** Ajustes del campo tal como se ven (con el giro solo de la vista). */
+  private get camPitch(): PitchSettings {
+    const o = this.viewOrientation;
+    return o && o !== this.doc.pitch.orientation ? { ...this.doc.pitch, orientation: o } : this.doc.pitch;
   }
 
   get canUndo() {
@@ -212,6 +253,7 @@ export class BoardView {
       this.future = [];
       this.zoom = 1;
       this.pan = { x: 0, y: 0 };
+      this.viewOrientation = null;
     }
     this.frameIndex = Math.min(this.frameIndex, doc.frames.length - 1);
     if (resetHistory) this.frameIndex = 0;
@@ -303,9 +345,11 @@ export class BoardView {
 
   duplicateSelection() {
     if (!this.selection.length) return;
+    const menu = this.menuOpen;
     const r = duplicateObjects(this.doc, this.selection, { x: 2, y: 2 });
     this.mutate(() => r.doc);
     this.select(r.ids);
+    if (menu) this.openMenu();
   }
 
   copy() {
@@ -441,7 +485,7 @@ export class BoardView {
   zoomBy(f: number, focus?: Pt) {
     const nz = Math.max(0.5, Math.min(8, this.zoom * f));
     const c = focus ?? { x: this.width / 2, y: this.height / 2 };
-    this.pan = zoomAround(this.doc.pitch, this.width, this.height, this.zoom, this.pan, nz, c);
+    this.pan = zoomAround(this.camPitch, this.width, this.height, this.zoom, this.pan, nz, c);
     this.zoom = nz;
     this.invalidate();
     this.emit();
@@ -592,13 +636,13 @@ export class BoardView {
    * esperar al siguiente fotograma: lo necesitan las consultas de posición.
    */
   private ensureScene() {
-    const key = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op];
+    const key = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewOrientation];
     if (key.length === this.sceneKey.length && key.every((k, i) => k === this.sceneKey[i])) return;
     this.buildScene();
   }
 
   private buildScene() {
-    this.cam = fitCamera(this.doc.pitch, this.width, this.height, this.zoom, this.pan);
+    this.cam = fitCamera(this.camPitch, this.width, this.height, this.zoom, this.pan);
     const draft = this.draftObject();
     let doc = draft ? { ...this.doc, objects: [...this.doc.objects, draft] } : this.doc;
     // En pantallas pequeñas las fichas no bajan de un tamaño legible y fácil
@@ -612,7 +656,7 @@ export class BoardView {
       trails: this.trails,
       ghosts: this.editable && this.ghosts && !this.playing,
     });
-    this.sceneKey = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op];
+    this.sceneKey = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewOrientation];
   }
 
   draw() {
@@ -800,15 +844,11 @@ export class BoardView {
     if (t === 'select') {
       const h = this.hitHandle(sp, e);
       if (h) {
-        this.op = { k: 'handle', base: this.doc, h };
+        this.op = { k: 'handle', base: this.doc, h, startScreen: sp, moved: false };
         return;
       }
       const id = this.hitObject(wp, e);
       if (id) {
-        // Doble toque: petición de edición (texto o dorsal).
-        const now = performance.now();
-        if (this.lastTap.id === id && now - this.lastTap.t < 350) this.opts.onEditRequest?.(id);
-        this.lastTap = { t: now, id };
         let sel = this.selection;
         if (e.shiftKey || e.metaKey || e.ctrlKey) {
           sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
@@ -817,7 +857,8 @@ export class BoardView {
         const movable = this.selection.filter((x) => !getObj(this.doc, x)?.locked);
         const o = getObj(this.doc, id);
         const primaryStart = o && isPlaced(o) ? this.scene.find((s) => s.id === id)?.anchor : undefined;
-        this.op = { k: 'move', base: this.doc, start: wp, ids: movable, primaryStart, moved: false };
+        // Pulsar y arrastrar mueve; un toque selecciona y dos toques abren su menú.
+        this.op = { k: 'move', base: this.doc, start: wp, ids: movable, primaryStart, moved: false, tap: id };
         this.emit();
         this.invalidate();
         return;
@@ -846,7 +887,8 @@ export class BoardView {
       this.op = { k: 'zone', shape: t === 'zone:rect' ? 'rect' : 'ellipse', start: p, cur: p };
       return;
     }
-    // Herramientas de colocación: un toque añade el objeto.
+    // Herramientas de colocación: se pone donde se toca y, sin soltar, se
+    // puede ajustar arrastrando.
     const at = this.snap(wp);
     let obj: BoardObject | null = null;
     if (t === 'ball') obj = makeBall(at);
@@ -860,7 +902,15 @@ export class BoardView {
       this.opBase = null;
       this.mutate((d) => addObjects(d, [o]));
       this.selection = [o.id];
+      if (!this.opts.stickyTools) {
+        this.tool = 'select';
+        this.updateCursor();
+      }
       if (o.type === 'text') this.opts.onEditRequest?.(o.id);
+      else {
+        this.opBase = this.doc;
+        this.op = { k: 'move', base: this.doc, start: wp, ids: [o.id], primaryStart: at, moved: false, fresh: true };
+      }
       this.emit();
       this.invalidate();
     }
@@ -883,7 +933,7 @@ export class BoardView {
       const d = dist(a, b);
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const nz = Math.max(0.5, Math.min(8, (op.zoom0 * d) / op.d0));
-      const base = zoomAround(this.doc.pitch, this.width, this.height, op.zoom0, op.pan0, nz, op.mid0);
+      const base = zoomAround(this.camPitch, this.width, this.height, op.zoom0, op.pan0, nz, op.mid0);
       this.zoom = nz;
       this.pan = { x: base.x + (mid.x - op.mid0.x), y: base.y + (mid.y - op.mid0.y) };
       this.invalidate();
@@ -931,6 +981,9 @@ export class BoardView {
         break;
       }
       case 'handle':
+        // Un toque sobre un tirador (sin arrastrar) no cambia nada: cuenta como toque.
+        if (!op.moved && dist(sp, op.startScreen) < 3) return;
+        op.moved = true;
         this.doc = this.applyHandle(op.base, op.h, wp);
         break;
       case 'erase':
@@ -988,9 +1041,22 @@ export class BoardView {
     let committed: BoardDoc | null = null;
     switch (op.k) {
       case 'move':
+        if (base && this.doc !== base) committed = this.doc;
+        if (!op.moved && op.tap && !op.fresh) this.tapObject(op.tap);
+        break;
       case 'handle':
+        if (base && this.doc !== base) committed = this.doc;
+        if (!op.moved) this.tapObject(op.h.id);
+        break;
       case 'erase':
         if (base && this.doc !== base) committed = this.doc;
+        break;
+      case 'marquee':
+        // Al seleccionar varios por área, su menú aparece directamente.
+        if (this.selection.length > 1) {
+          this.menuOpen = true;
+          this.menuKey = this.selection.join(',');
+        }
         break;
       case 'line': {
         const to = this.anchorAt(op.cur, op.from.objectId);
@@ -1042,6 +1108,18 @@ export class BoardView {
       this.invalidate();
       this.emit();
     }
+  }
+
+  /** Toque simple sobre un objeto: lo deja seleccionado; el doble toque abre su menú. */
+  private tapObject(id: string) {
+    const now = performance.now();
+    const double = this.lastTap.id === id && now - this.lastTap.t < 450;
+    this.lastTap = double ? { t: 0, id: null } : { t: now, id };
+    if (double && this.selection.length) {
+      this.menuOpen = true;
+      this.menuKey = this.selection.join(',');
+    }
+    this.opts.onObjectTap?.(id, this.menuOpen);
   }
 
   private onUp = (e: PointerEvent) => {
@@ -1098,6 +1176,7 @@ export class BoardView {
     if (mod && k === 'v') return this.paste(), true;
     if (mod && k === 'a') return this.select(this.doc.objects.filter((o) => !o.hidden).map((o) => o.id)), true;
     if (k === 'delete' || k === 'backspace') return this.deleteSelection(), true;
+    if (k === 'enter' && this.selection.length) return this.openMenu(!this.menuOpen), true;
     if (k === 'escape') {
       this.selection = [];
       this.setTool('select');

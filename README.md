@@ -18,16 +18,20 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
 - **Campo quieto**: un dedo nunca mueve el campo. Para moverlo o ampliarlo se
   usan dos dedos (arrastrar para mover, pellizcar para ampliar); con ratón,
   Ctrl + rueda para ampliar y botón derecho o central para mover.
-- **Editar es arrastrar**: las fichas se arrastran desde la barra inferior al
-  campo (o se tocan para añadirlas en el centro); para mover una ficha se pulsa
-  sobre ella y se arrastra. Al seleccionar algo aparece una barra pequeña con
-  lo único que se puede hacer con ello (dorsal, color, duplicar, borrar…).
+- **Editar es arrastrar**: para añadir una ficha se pulsa en la barra inferior
+  y se arrastra hasta su sitio en el campo; para mover una ficha se pulsa
+  sobre ella y se arrastra.
+- **Un toque selecciona, dos toques abren sus opciones**: con doble toque (o
+  doble clic) aparece encima una barra pequeña con lo único que se puede hacer
+  con ella (dorsal, color, duplicar, borrar…).
+- **Girar el campo**: el botón de arriba a la izquierda alterna entre campo
+  horizontal y vertical.
 - **Flechas**: Pase, Conducción, Carrera y Lápiz están a mano; el resto de
   flechas, material, zonas y texto, en «Más».
 - **Pizarra en blanco**: se empieza con el campo vacío, se colocan jugadores y
   material y al final se elige **Estática** (una imagen) o **Con movimiento**
   (momentos que se animan uno tras otro).
-- **Campo**: qué parte se ve, orientación, aspecto y tamaño de las fichas.
+- **Campo**: qué parte se ve, aspecto y tamaño de las fichas.
 
 La especificación funcional está en [`docs/especificacion-funcional.md`](docs/especificacion-funcional.md)
 y las decisiones técnicas en [`docs/decisiones-tecnicas.md`](docs/decisiones-tecnicas.md).

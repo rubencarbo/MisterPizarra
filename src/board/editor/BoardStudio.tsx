@@ -2,16 +2,17 @@
  * BoardStudio: pizarra con modo ver y modo editar, pensada para el dedo.
  *
  * - El campo no se mueve con un dedo: con dos dedos se desplaza y se amplía.
- * - Editar: se arrastran fichas de la barra inferior al campo (o un toque las
- *   pone en el centro), se mueven pulsando y arrastrando, y las flechas se
+ * - Editar: las fichas se añaden arrastrándolas desde la barra inferior hasta
+ *   su sitio en el campo, se mueven pulsando y arrastrando, y las flechas se
  *   dibujan eligiendo el tipo y arrastrando sobre el campo.
- * - Al tocar algo aparece encima una barra con sus pocas opciones.
+ * - Un toque selecciona; dos toques abren encima una barra con sus opciones.
+ * - Arriba a la izquierda, un botón gira el campo (horizontal / vertical).
  *
  * Lo usan la app (editor de pizarras) y la demostración publicada.
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { BoardDoc, BoardObject, EquipmentObj, LineObj, PitchSettings, PlayerObj, Pt, TeamSide, TextObj } from '../model';
+import type { BoardDoc, BoardObject, EquipmentObj, LineObj, Orientation, PitchSettings, PlayerObj, Pt, TeamSide, TextObj } from '../model';
 import { BoardView, type PlaceKind, type Tool } from '../view';
 import { clearKeyframe, groupObjects, reorder, ungroupObjects } from '../ops';
 import { DEFAULT_TEAM_COLORS, LINE_KIND_DEFAULTS } from '../scene';
@@ -40,6 +41,20 @@ export interface BoardStudioProps {
   className?: string;
 }
 
+/** El aviso «toca dos veces…» se muestra pocas veces: luego ya se sabe. */
+let menuHints = 0;
+const finePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+
+/** Texto de ayuda mientras hay una herramienta elegida. */
+function armedHint(tool: Tool): string {
+  if (tool.startsWith('line:')) return DRAW_HINTS[tool.slice(5)] ?? msg('Arrastra sobre el campo');
+  if (tool === 'draw') return DRAW_HINTS.draw;
+  if (tool === 'zone:rect' || tool === 'zone:ellipse') return msg('Arrastra sobre el campo para marcar la zona');
+  if (tool === 'text') return msg('Toca donde quieras escribir');
+  if (tool === 'erase') return msg('Toca lo que quieras borrar');
+  return msg('Toca en el campo donde quieras ponerlo');
+}
+
 const COLORS = ['#ffffff', '#111827', '#facc15', '#f97316', '#ef4444', '#3b82f6', '#22c55e'];
 const SPEEDS = [1, 2, 0.5];
 
@@ -66,10 +81,18 @@ export function BoardStudio({
   const [sheet, setSheet] = useState<'more' | 'pitch' | null>(null);
   const flashTimer = useRef<number | undefined>(undefined);
 
-  const say = (text: string) => {
+  const say = (text: string | null) => {
     setFlash(text);
     window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setFlash(null), 2600);
+    if (text) flashTimer.current = window.setTimeout(() => setFlash(null), 2600);
+  };
+  // Toque sobre una ficha: se selecciona; la primera vez se explica el doble toque.
+  const onTap = useRef((_id: string, _menu: boolean) => {});
+  onTap.current = (_id, menu) => {
+    if (menu) return say(null);
+    if (menuHints >= 2) return;
+    menuHints++;
+    say(finePointer() ? t('Haz doble clic para ver sus opciones') : t('Toca dos veces para ver sus opciones'));
   };
 
   useEffect(() => {
@@ -78,6 +101,7 @@ export function BoardStudio({
       touchScroll,
       onCommit: (d) => commitRef.current?.(d),
       onEditRequest: (id) => setLabelEdit(id),
+      onObjectTap: (id, menu) => onTap.current(id, menu),
     });
     setView(v);
     if (viewRef) viewRef.current = v;
@@ -161,12 +185,12 @@ export function BoardStudio({
 
       <div className="st-stage">
         <div ref={hostRef} className="st-board" />
-        {v && editing && !v.playing && (
+        {v && editing && !v.playing && (v.menuOpen || labelEdit) && (
           <ContextBar v={v} level={level} labelEdit={labelEdit} setLabelEdit={setLabelEdit} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} />
         )}
         {v && editing && armed && armed !== 'pan' && (
           <div className="st-armed" role="status">
-            <span>{t(DRAW_HINTS[armed.startsWith('line:') ? armed.slice(5) : armed] ?? msg('Arrastra sobre el campo'))}</span>
+            <span>{t(armedHint(armed))}</span>
             <button onClick={() => v.setTool('select')}>{t('Cancelar')}</button>
           </div>
         )}
@@ -177,17 +201,18 @@ export function BoardStudio({
             <Icon name="edit" size={18} /> {t('Editar')}
           </button>
         )}
+        {v && <RotateButton v={v} canEdit={canEdit} />}
         {v && <ZoomControls v={v} />}
         {sheet === 'pitch' && v && <PitchSheet v={v} onClose={() => setSheet(null)} />}
         {sheet === 'more' && v && (
-          <MoreSheet level={level} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={(k) => place(k)} onArm={arm} onClose={() => setSheet(null)} />
+          <MoreSheet level={level} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={(k) => place(k)} onArm={(tool) => (v.tool === tool ? setSheet(null) : arm(tool))} onClose={() => setSheet(null)} />
         )}
       </div>
 
       {editing && v && (
         <div className="st-palette" role="toolbar" aria-label={t('Elementos')}>
           {MAIN_ITEMS.map((it) => (
-            <PlaceTile key={it.key} item={it} v={v} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={place} />
+            <PlaceTile key={it.key} item={it} v={v} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={place} say={say} />
           ))}
           <span className="st-sep" />
           {MAIN_LINES.map((it) => (
@@ -212,13 +237,27 @@ export function BoardStudio({
 }
 
 // ---------------------------------------------------------------------------
-// Paleta: un toque pone el elemento en el centro; arrastrarlo lo deja donde se suelte.
+// Paleta: para añadir algo se arrastra desde la barra hasta su sitio en el campo.
+// Un toque solo recuerda cómo se hace (con teclado, Intro lo pone en el centro).
 // ---------------------------------------------------------------------------
 
-function PlaceTile({ item, v, colors, onPlace }: { item: PaletteItem; v: BoardView; colors: Record<TeamSide, string>; onPlace: (k: PlaceKind, at?: Pt) => void }) {
+function PlaceTile({
+  item,
+  v,
+  colors,
+  onPlace,
+  say,
+}: {
+  item: PaletteItem;
+  v: BoardView;
+  colors: Record<TeamSide, string>;
+  onPlace: (k: PlaceKind, at?: Pt) => void;
+  say: (s: string) => void;
+}) {
   const start = useRef<{ x: number; y: number; touch: boolean } | null>(null);
   const [drag, setDrag] = useState<{ x: number; y: number; over: boolean } | null>(null);
   const lift = (touch: boolean) => (touch ? 44 : 0); // la ficha se ve por encima del dedo
+  const name = item.place?.startsWith('player:') ? teamName(item.place.slice(7) as TeamSide, colors) : t(item.label);
 
   return (
     <>
@@ -244,7 +283,8 @@ function PlaceTile({ item, v, colors, onPlace }: { item: PaletteItem; v: BoardVi
             const at = v.clientToWorld(e.clientX, e.clientY - lift(s.touch));
             setDrag(null);
             if (at) onPlace(item.place!, at);
-          } else onPlace(item.place!);
+            else say(t('Suéltalo dentro del campo'));
+          } else say(t('Arrastra «{name}» hasta el campo', { name }));
         }}
         onPointerCancel={() => {
           start.current = null;
@@ -254,10 +294,10 @@ function PlaceTile({ item, v, colors, onPlace }: { item: PaletteItem; v: BoardVi
           // Teclado (Intro / espacio): los toques ya se han atendido arriba.
           if (e.detail === 0) onPlace(item.place!);
         }}
-        title={t('Toca para añadir o arrastra al campo')}
+        title={t('Arrastra «{name}» hasta el campo', { name })}
       >
         <PaletteIcon item={item} colors={colors} />
-        <span>{item.place?.startsWith('player:') ? teamName(item.place.slice(7) as TeamSide, colors) : t(item.label)}</span>
+        <span>{name}</span>
       </button>
       {drag &&
         createPortal(
@@ -292,6 +332,7 @@ function MoreSheet({
           <Icon name="x" />
         </button>
       </div>
+      <p className="st-sheet-hint">{t('Elige uno y toca el campo donde lo quieras')}</p>
       {MORE_GROUPS.map((g) => {
         const items = g.items.filter((i) => COMPLEXITY_ORDER[i.level] <= max);
         if (!items.length) return null;
@@ -300,7 +341,15 @@ function MoreSheet({
             <h4>{t(g.title)}</h4>
             <div className="st-grid">
               {items.map((it) => (
-                <button key={it.key} className="st-tile" onClick={() => (it.place ? onPlace(it.place) : onArm(it.tool!))}>
+                <button
+                  key={it.key}
+                  className="st-tile"
+                  onClick={(e) => {
+                    // Con teclado (Intro) se pone en el centro; con el dedo o el ratón se elige y se toca el campo.
+                    if (it.place && e.detail === 0) onPlace(it.place);
+                    else onArm((it.place as Tool | undefined) ?? it.tool!);
+                  }}
+                >
                   <PaletteIcon item={it} colors={colors} />
                   <span>{it.place === 'gk:B' ? `${t('Portero')} ${teamName('B', colors).toLowerCase()}` : t(it.label)}</span>
                 </button>
@@ -349,8 +398,8 @@ function ContextBar({
     const cx = rect.x + rect.w / 2;
     const left = Math.max(6, Math.min(W - w - 6, cx - w / 2));
     let top = rect.y - h - 12;
-    if (top < 6) top = Math.min(H - h - 6, rect.y + rect.h + 12);
-    top = Math.max(6, top);
+    if (top < 6) top = rect.y + rect.h + 12;
+    top = Math.max(6, Math.min(H - h - 6, top));
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
     // Los desplegables se abren hacia arriba si la barra está en la mitad inferior.
@@ -610,11 +659,6 @@ function PitchSheet({ v, onClose }: { v: BoardView; onClose: () => void }) {
         ['box', VIEW_LABELS.box],
         ['free', VIEW_LABELS.free],
       ])}
-      <h4>{t('Orientación')}</h4>
-      {chips('orientation', [
-        ['horizontal', msg('Horizontal')],
-        ['vertical', msg('Vertical')],
-      ])}
       <h4>{t('Tamaño de las fichas')}</h4>
       {chips('tokenScale', [
         [0.8, msg('Pequeñas')],
@@ -628,6 +672,25 @@ function PitchSheet({ v, onClose }: { v: BoardView; onClose: () => void }) {
         ['dark', msg('Pizarra')],
       ])}
     </div>
+  );
+}
+
+/** Gira el campo: horizontal ⇄ vertical. Quien puede editar lo guarda en la pizarra. */
+function RotateButton({ v, canEdit }: { v: BoardView; canEdit: boolean }) {
+  const next: Orientation = v.orientation === 'horizontal' ? 'vertical' : 'horizontal';
+  const label = next === 'vertical' ? t('Ver el campo en vertical') : t('Ver el campo en horizontal');
+  const rotate = () => {
+    v.openMenu(false);
+    if (canEdit) {
+      v.setViewOrientation(null);
+      v.mutate((d) => ({ ...d, pitch: { ...d.pitch, orientation: next } }));
+      v.fit();
+    } else v.setViewOrientation(next);
+  };
+  return (
+    <button className="st-rotate" onClick={rotate} aria-label={label} title={label}>
+      <Icon name="orient" size={22} />
+    </button>
   );
 }
 

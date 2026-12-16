@@ -111,13 +111,31 @@
   display: grid;
   place-items: center;
 }
+.st-rotate {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff !important;
+  display: grid;
+  place-items: center;
+}
 .st-tip,
 .st-armed {
   position: absolute;
-  left: 50%;
+  /* Centrado en el hueco que deja el botón de girar (arriba a la izquierda). */
+  left: 62px;
+  right: 10px;
+  margin-inline: auto;
   top: 12px;
-  transform: translateX(-50%);
-  max-width: calc(100% - 24px);
+  width: fit-content;
+  max-width: calc(100% - 72px);
+  box-sizing: border-box;
   background: rgba(10, 18, 13, 0.82);
   color: #fff;
   font-size: 14px;
@@ -137,6 +155,7 @@
   background: var(--st-accent);
 }
 .st-armed button {
+  flex: none;
   border: 0;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.2);
@@ -368,6 +387,11 @@
   margin: -8px -12px 0;
   padding: 8px 6px 2px 14px;
 }
+.st-sheet-hint {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--st-muted);
+}
 .st-sheet h4 {
   margin: 10px 0 6px;
   font-size: 12px;
@@ -512,7 +536,8 @@
   .st-btn:hover:not(:disabled) {
     background: color-mix(in srgb, var(--st-ink) 7%, transparent);
   }
-  .st-zoom button:hover {
+  .st-zoom button:hover,
+  .st-rotate:hover {
     background: rgba(255, 255, 255, 0.15);
   }
   .st-cb:hover {

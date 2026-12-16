@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { t } from '../i18n';
 
 // ---------------------------------------------------------------------------
 // Modal / hoja inferior
@@ -36,7 +37,7 @@ export function Modal({
       <div className={'modal' + (wide ? ' modal-wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Cerrar">
+          <button className="icon-btn" onClick={onClose} aria-label={t('Cerrar')}>
             <Icon name="x" />
           </button>
         </div>
@@ -95,7 +96,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
       const r = await choose<boolean>({
         title: o.title,
         message: o.message,
-        options: [{ value: true, label: o.confirmLabel ?? 'Aceptar', danger: o.danger }],
+        options: [{ value: true, label: o.confirmLabel ?? t('Aceptar'), danger: o.danger }],
       });
       return r === true;
     },
@@ -127,7 +128,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
               </button>
             ))}
             <button className="choice ghost" onClick={() => close(null)}>
-              <strong>Cancelar</strong>
+              <strong>{t('Cancelar')}</strong>
             </button>
           </div>
         </Modal>
@@ -230,7 +231,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: ReactNod
   return (
     <header className="page-head">
       {back && (
-        <button className="icon-btn back" onClick={back} aria-label="Volver">
+        <button className="icon-btn back" onClick={back} aria-label={t('Volver')}>
           <Icon name="left" />
         </button>
       )}

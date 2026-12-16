@@ -13,6 +13,8 @@ import { Icon } from '../../ui/Icon';
 import { Empty, Modal, PageHeader, Tabs, useUI } from '../../ui/ui';
 import { Thumb, eventTitle } from '../common';
 import { createSession, createTacticBoard } from '../actions';
+import { t } from '../../i18n';
+import { localizeTactic } from '../../domain/localize';
 
 type Tab = 'sesiones' | 'ejercicios' | 'tacticas';
 
@@ -22,14 +24,14 @@ export function PrepPage() {
   const tab: Tab = raw === 'ejercicios' || raw === 'tacticas' ? raw : 'sesiones';
   return (
     <div>
-      <PageHeader title="Preparación" subtitle="Sesiones, biblioteca de ejercicios y pizarras tácticas" />
+      <PageHeader title={t('Preparación')} subtitle={t('Sesiones, biblioteca de ejercicios y pizarras tácticas')} />
       <Tabs<Tab>
         value={tab}
-        onChange={(t) => setParams(t === 'sesiones' ? {} : { tab: t }, { replace: true })}
+        onChange={(v) => setParams(v === 'sesiones' ? {} : { tab: v }, { replace: true })}
         tabs={[
-          { value: 'sesiones', label: 'Sesiones' },
-          { value: 'ejercicios', label: 'Ejercicios' },
-          { value: 'tacticas', label: 'Tácticas' },
+          { value: 'sesiones', label: t('Sesiones') },
+          { value: 'ejercicios', label: t('Ejercicios') },
+          { value: 'tacticas', label: t('Tácticas') },
         ]}
       />
       {tab === 'sesiones' && <SessionsTab />}
@@ -63,12 +65,12 @@ function SessionsTab() {
         </span>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="title">
-            {s.isTemplate && <span className="badge blue">Plantilla</span>} {s.title}
+            {s.isTemplate && <span className="badge blue">{t('Plantilla')}</span>} {s.title}
           </div>
           <div className="sub">
-            {s.date ? capitalize(longDate(s.date)) : 'Sin fecha'}
-            {ev ? ` · ${eventTitle(ev)}` : ''} · {s.blocks.length} bloques · {formatMinutes(sessionMinutes(s))}
-            {s.status === 'done' && ' · Realizada'}
+            {s.date ? capitalize(longDate(s.date)) : t('Sin fecha')}
+            {ev ? ` · ${eventTitle(ev)}` : ''} · {s.blocks.length} {t('bloques ·')}{' '}{formatMinutes(sessionMinutes(s))}
+            {s.status === 'done' && t(' · Realizada')}
           </div>
         </div>
         <Icon name="right" />
@@ -81,29 +83,26 @@ function SessionsTab() {
       <div className="row between wrap">
         <div className="chips">
           <button className={'chip' + (filter === 'all' ? ' on' : '')} onClick={() => setFilter('all')}>
-            Todas
-          </button>
+            {t('Todas')}</button>
           <button className={'chip' + (filter === 'templates' ? ' on' : '')} onClick={() => setFilter('templates')}>
-            Plantillas
-          </button>
+            {t('Plantillas')}</button>
         </div>
         {can('editSessions') && (
           <button className="btn primary" onClick={async () => nav(`/preparacion/sesion/${await createSession(team.id)}`)}>
-            <Icon name="plus" /> Nueva sesión
-          </button>
+            <Icon name="plus" /> {t('Nueva sesión')}</button>
         )}
       </div>
       {!list.length && (
-        <Empty icon="board" title={filter === 'templates' ? 'No hay plantillas' : 'Aún no hay sesiones'}>
+        <Empty icon="board" title={filter === 'templates' ? t('No hay plantillas') : t('Aún no hay sesiones')}>
           {filter === 'templates'
-            ? 'Marca una sesión como plantilla para reutilizarla en otros entrenamientos.'
-            : 'Crea una sesión desde aquí o desde un entrenamiento del calendario.'}
+            ? t('Marca una sesión como plantilla para reutilizarla en otros entrenamientos.')
+            : t('Crea una sesión desde aquí o desde un entrenamiento del calendario.')}
         </Empty>
       )}
       {upcoming.length > 0 && (
         <>
           <div className="section-title">
-            <h2>Próximas</h2>
+            <h2>{t('Próximas')}</h2>
           </div>
           <div className="list">{upcoming.map(row)}</div>
         </>
@@ -111,7 +110,7 @@ function SessionsTab() {
       {others.length > 0 && (
         <>
           <div className="section-title">
-            <h2>{filter === 'templates' ? 'Plantillas' : 'Anteriores y sin fecha'}</h2>
+            <h2>{filter === 'templates' ? t('Plantillas') : t('Anteriores y sin fecha')}</h2>
           </div>
           <div className="list">{others.map(row)}</div>
         </>
@@ -153,14 +152,14 @@ function ExercisesTab() {
   const list = exercises.filter((e) => matchesExercise(e, q) && (!cat || e.categories.includes(cat)) && (!fav || e.favorite));
 
   const create = async () => {
-    const ex = newExercise(team.id, { name: 'Nuevo ejercicio', categories: cat ? [cat] : [] });
+    const ex = newExercise(team.id, { name: t('Nuevo ejercicio'), categories: cat ? [cat] : [] });
     await put('exercises', ex);
     nav(`/preparacion/ejercicio/${ex.id}?nuevo=1`);
   };
 
   const seed = async () => {
     const n = await seedPredefinedExercises(team.id);
-    ui.toast(n ? `${n} ejercicios añadidos` : 'La biblioteca inicial ya está completa');
+    ui.toast(n ? t('{n} ejercicios añadidos', { n }) : t('La biblioteca inicial ya está completa'));
   };
 
   return (
@@ -168,39 +167,35 @@ function ExercisesTab() {
       <div className="row wrap">
         <label className="searchbar">
           <Icon name="search" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre, objetivo, material…" aria-label="Buscar ejercicios" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Buscar por nombre, objetivo, material…')} aria-label={t('Buscar ejercicios')} />
           {q && (
-            <button className="icon-btn" onClick={() => setQ('')} aria-label="Borrar búsqueda">
+            <button className="icon-btn" onClick={() => setQ('')} aria-label={t('Borrar búsqueda')}>
               <Icon name="x" />
             </button>
           )}
         </label>
         {can('editExercises') && (
           <button className="btn primary" onClick={create}>
-            <Icon name="plus" /> Nuevo ejercicio
-          </button>
+            <Icon name="plus" /> {t('Nuevo ejercicio')}</button>
         )}
       </div>
-      <div className="chips scroll" role="group" aria-label="Filtrar por categoría">
+      <div className="chips scroll" role="group" aria-label={t('Filtrar por categoría')}>
         <button className={'chip' + (fav ? ' on' : '')} onClick={() => setFav(!fav)} aria-pressed={fav}>
-          <Icon name="star" size={14} /> Favoritos
-        </button>
+          <Icon name="star" size={14} /> {t('Favoritos')}</button>
         <button className={'chip' + (!cat ? ' on' : '')} onClick={() => setCat(null)}>
-          Todas
-        </button>
+          {t('Todas')}</button>
         {cats.map((c) => (
           <button key={c} className={'chip' + (cat === c ? ' on' : '')} onClick={() => setCat(cat === c ? null : c)}>
             {c}
           </button>
         ))}
       </div>
-      <p className="muted small">{list.length === exercises.length ? `${exercises.length} ejercicios` : `${list.length} de ${exercises.length} ejercicios`}</p>
+      <p className="muted small">{list.length === exercises.length ? t('{n} ejercicios', { n: exercises.length }) : t('{length} de {length1} ejercicios', { length: list.length, length1: exercises.length })}</p>
       {!exercises.length && (
-        <Empty icon="list" title="La biblioteca está vacía">
+        <Empty icon="list" title={t('La biblioteca está vacía')}>
           {can('editExercises') && (
             <button className="btn" onClick={seed}>
-              <Icon name="download" /> Añadir los 66 ejercicios iniciales
-            </button>
+              <Icon name="download" /> {t('Añadir los 66 ejercicios iniciales')}</button>
           )}
         </Empty>
       )}
@@ -210,7 +205,7 @@ function ExercisesTab() {
             <Thumb svg={e.boardId ? thumbs.get(e.boardId) : undefined} />
             <div className="ex-body">
               <h3>
-                {e.favorite && <Icon name="star" size={14} />} {e.name || 'Sin nombre'}
+                {e.favorite && <Icon name="star" size={14} />} {e.name || t('Sin nombre')}
               </h3>
               <div className="ex-meta">
                 {e.categories.slice(0, 2).map((c) => (
@@ -218,7 +213,7 @@ function ExercisesTab() {
                     {c}
                   </span>
                 ))}
-                {e.duration ? <span className="badge green">{e.duration} min</span> : null}
+                {e.duration ? <span className="badge green">{e.duration} {t('min')}</span> : null}
               </div>
               {e.objectives && <p className="muted small clamp-2">{e.objectives}</p>}
             </div>
@@ -227,10 +222,9 @@ function ExercisesTab() {
       </div>
       {exercises.length > 0 && can('editExercises') && (
         <p className="muted small center">
-          ¿Echas de menos alguno de la biblioteca inicial?{' '}
+          {t('¿Echas de menos alguno de la biblioteca inicial?')}{' '}
           <button className="link" onClick={seed}>
-            Recuperar los que falten
-          </button>
+            {t('Recuperar los que falten')}</button>
         </p>
       )}
     </div>
@@ -256,12 +250,12 @@ function TacticsTab() {
   if (!boards) return null;
 
   const fromTemplate = async (key: string) => {
-    const t = TACTICS.find((x) => x.key === key)!;
-    const doc = t.build(team.id);
+    const tpl = TACTICS.find((x) => x.key === key)!;
+    const doc = tpl.build(team.id);
     doc.thumbnail = boardToSVG(doc, 0, 360);
     await put('boards', doc);
     setTemplates(false);
-    ui.toast('Pizarra creada a partir de la plantilla');
+    ui.toast(t('Pizarra creada a partir de la plantilla'));
     nav(`/pizarra/${doc.id}`);
   };
 
@@ -270,17 +264,14 @@ function TacticsTab() {
       {can('editTactics') && (
         <div className="row wrap">
           <button className="btn primary" onClick={async () => nav(`/pizarra/${await createTacticBoard(team.id)}`)}>
-            <Icon name="plus" /> Nueva pizarra
-          </button>
+            <Icon name="plus" /> {t('Pizarra en blanco')}</button>
           <button className="btn" onClick={() => setTemplates(true)}>
-            <Icon name="copy" /> Desde una plantilla
-          </button>
+            <Icon name="copy" /> {t('Desde una plantilla')}</button>
         </div>
       )}
       {!boards.length && (
-        <Empty icon="board" title="Aún no hay pizarras tácticas">
-          Dibuja jugadas, sistemas, estrategia o planes de partido. Se pueden animar por momentos y exportar como imagen o vídeo.
-        </Empty>
+        <Empty icon="board" title={t('Aún no hay pizarras tácticas')}>
+          {t('Dibuja jugadas, sistemas, estrategia o planes de partido. Se pueden animar por momentos y exportar como imagen o vídeo.')}</Empty>
       )}
       <div className="grid">
         {boards.map((b) => (
@@ -289,21 +280,21 @@ function TacticsTab() {
             <div className="ex-body">
               <h3>{b.name}</h3>
               <div className="ex-meta">
-                {b.frames.length > 1 && <span className="badge blue">Animada · {b.frames.length} momentos</span>}
-                <span className="muted small">Editada {longDate(new Date(b.updatedAt).toISOString().slice(0, 10))}</span>
+                {b.frames.length > 1 && <span className="badge blue">{t('Animada ·')}{' '}{b.frames.length} {t('momentos')}</span>}
+                <span className="muted small">{t('Editada')}{' '}{longDate(new Date(b.updatedAt).toISOString().slice(0, 10))}</span>
               </div>
             </div>
           </Link>
         ))}
       </div>
       {templates && (
-        <Modal open onClose={() => setTemplates(false)} title="Plantillas tácticas" wide>
+        <Modal open onClose={() => setTemplates(false)} title={t('Plantillas tácticas')} wide>
           <div className="list">
-            {TACTICS.map((t) => (
-              <button key={t.key} className="list-item" onClick={() => fromTemplate(t.key)}>
+            {TACTICS.map(localizeTactic).map((tpl) => (
+              <button key={tpl.key} className="list-item" onClick={() => fromTemplate(tpl.key)}>
                 <div className="grow">
-                  <div className="title">{t.name}</div>
-                  <div className="sub">{t.summary}</div>
+                  <div className="title">{tpl.name}</div>
+                  <div className="sub">{tpl.summary}</div>
                 </div>
                 <Icon name="plus" />
               </button>

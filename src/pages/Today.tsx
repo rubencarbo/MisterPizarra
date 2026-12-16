@@ -9,6 +9,7 @@ import { Icon } from '../ui/Icon';
 import { useUI } from '../ui/ui';
 import { EventRow, eventTitle, isCancelled, timeRange } from './common';
 import { createSession } from './actions';
+import { t } from '../i18n';
 
 const SHORTCUT_ICONS: Record<ShortcutKey, string> = {
   newSession: 'plus',
@@ -50,10 +51,10 @@ export function Today() {
   const tasks: { key: string; text: string; to?: string; run?: () => void }[] = [];
   if (can('editSessions'))
     for (const e of events.filter((x) => x.type === 'training' && !isCancelled(x) && x.date >= today && x.date <= addDaysISO(today, 6)))
-      if (!sessionOf(e)) tasks.push({ key: 's' + e.id, text: `Preparar la sesión del ${e.date === today ? 'día de hoy' : longDate(e.date)}`, run: () => prepare(e) });
+      if (!sessionOf(e)) tasks.push({ key: 's' + e.id, text: t('Preparar la sesión del {v0}', { v0: e.date === today ? t('día de hoy') : longDate(e.date) }), run: () => prepare(e) });
   if (can('editEvents'))
     for (const e of events.filter((x) => x.type === 'match' && x.date < today && x.match && x.match.status !== 'finished' && x.match.status !== 'cancelled'))
-      tasks.push({ key: 'r' + e.id, text: `Registrar el resultado contra ${e.match!.opponent} (${shortDate(e.date)})`, to: `/evento/${e.id}?tab=partido` });
+      tasks.push({ key: 'r' + e.id, text: t('Registrar el resultado contra {opponent} ({v1})', { opponent: e.match!.opponent, v1: shortDate(e.date) }), to: `/evento/${e.id}?tab=partido` });
 
   const nextMatch = events.find((e) => e.type === 'match' && e.date >= today && e.date <= addDaysISO(today, 7) && !isCancelled(e));
   const attendanceTarget = main?.type === 'training' ? main : events.find((e) => e.type === 'training' && e.date >= today && !isCancelled(e));
@@ -67,7 +68,7 @@ export function Today() {
       case 'board':
         return '/preparacion?tab=tacticas';
       case 'attendance':
-        return attendanceTarget ? `/evento/${attendanceTarget.id}?tab=asistencia` : () => ui.toast('No hay entrenamientos próximos');
+        return attendanceTarget ? `/evento/${attendanceTarget.id}?tab=asistencia` : () => ui.toast(t('No hay entrenamientos próximos'));
       case 'calendar':
         return '/calendario';
       case 'roster':
@@ -81,12 +82,12 @@ export function Today() {
 
   return (
     <div className="stack" style={{ gap: 0 }}>
-      <section className="today-hero" aria-label="Hoy">
+      <section className="today-hero" aria-label={t('Hoy')}>
         <div className="date">{capitalize(longDate(today))}</div>
         {main ? (
           <>
             <h1 style={isCancelled(main) ? { textDecoration: 'line-through' } : undefined}>
-              {main.type === 'match' ? `Partido: ${eventTitle(main)}` : eventTitle(main)}
+              {main.type === 'match' ? t('Partido: {v0}', { v0: eventTitle(main) }) : eventTitle(main)}
             </h1>
             <div className="meta">
               <span>
@@ -102,58 +103,52 @@ export function Today() {
                   <Icon name="pin" size={16} /> {main.venue}
                 </span>
               )}
-              {isCancelled(main) && <span>Cancelado</span>}
+              {isCancelled(main) && <span>{t('Cancelado')}</span>}
             </div>
             <div className="actions">
               {main.type === 'training' && can('editSessions') && (
                 <button className="btn primary" onClick={() => prepare(main)}>
-                  <Icon name="board" /> {sessionOf(main) ? 'Ver sesión' : 'Preparar sesión'}
+                  <Icon name="board" /> {sessionOf(main) ? t('Ver sesión') : t('Preparar sesión')}
                 </button>
               )}
               {main.type === 'training' && settings.modules.attendance && can('manageAttendance') && (
                 <Link className="btn" to={`/evento/${main.id}?tab=asistencia`}>
-                  <Icon name="check" /> Pasar lista
-                </Link>
+                  <Icon name="check" /> {t('Pasar lista')}</Link>
               )}
               {main.type === 'match' && settings.modules.callups && can('manageCallups') && (
                 <Link className="btn primary" to={`/evento/${main.id}?tab=convocatoria`}>
-                  <Icon name="users" /> Convocatoria
-                </Link>
+                  <Icon name="users" /> {t('Convocatoria')}</Link>
               )}
               {main.type === 'match' && can('editEvents') && (
                 <Link className="btn" to={`/evento/${main.id}?tab=partido`}>
-                  <Icon name="trophy" /> Resultado
-                </Link>
+                  <Icon name="trophy" /> {t('Resultado')}</Link>
               )}
               <Link className="btn" to={`/evento/${main.id}`}>
-                Ver detalle
-              </Link>
+                {t('Ver detalle')}</Link>
             </div>
           </>
         ) : (
           <>
-            <h1>Hoy no hay actividad</h1>
+            <h1>{t('Hoy no hay actividad')}</h1>
             {next ? (
               <div className="meta">
                 <span>
-                  Próximo: {eventTitle(next)} · {capitalize(longDate(next.date))}
+                  {t('Próximo:')}{' '}{eventTitle(next)} · {capitalize(longDate(next.date))}
                   {next.start && ` · ${next.start}`}
                 </span>
               </div>
             ) : (
               <div className="meta">
-                <span>No hay más eventos en esta temporada.</span>
+                <span>{t('No hay más eventos en esta temporada.')}</span>
               </div>
             )}
             <div className="actions">
               {next && (
                 <Link className="btn primary" to={`/evento/${next.id}`}>
-                  Ver el próximo
-                </Link>
+                  {t('Ver el próximo')}</Link>
               )}
               <Link className="btn" to="/calendario">
-                <Icon name="calendar" /> Calendario
-              </Link>
+                <Icon name="calendar" /> {t('Calendario')}</Link>
             </div>
           </>
         )}
@@ -162,7 +157,7 @@ export function Today() {
       {rest.length > 0 && (
         <>
           <div className="section-title">
-            <h2>También hoy</h2>
+            <h2>{t('También hoy')}</h2>
           </div>
           <div className="list">
             {rest.map((e) => (
@@ -175,7 +170,7 @@ export function Today() {
       {(tasks.length > 0 || nextMatch) && (
         <>
           <div className="section-title">
-            <h2>Pendiente</h2>
+            <h2>{t('Pendiente')}</h2>
           </div>
           <div className="list">
             {nextMatch && settings.modules.callups && can('manageCallups') && <CallupTask e={nextMatch} />}
@@ -203,9 +198,9 @@ export function Today() {
       )}
 
       <div className="section-title">
-        <h2>Próximos 7 días</h2>
+        <h2>{t('Próximos 7 días')}</h2>
         <Link to="/calendario" className="btn ghost sm">
-          Calendario <Icon name="right" />
+          {t('Calendario')}{' '}<Icon name="right" />
         </Link>
       </div>
       {week.length ? (
@@ -215,16 +210,15 @@ export function Today() {
           ))}
         </div>
       ) : (
-        <p className="muted">Nada programado esta semana.</p>
+        <p className="muted">{t('Nada programado esta semana.')}</p>
       )}
 
       {settings.shortcuts.length > 0 && (
         <>
           <div className="section-title">
-            <h2>Accesos rápidos</h2>
+            <h2>{t('Accesos rápidos')}</h2>
             <Link to="/mas/ajustes#accesos" className="btn ghost sm">
-              Personalizar
-            </Link>
+              {t('Personalizar')}</Link>
           </div>
           <div className="shortcuts">
             {settings.shortcuts.map((k) => {
@@ -263,7 +257,7 @@ function CallupTask({ e }: { e: CalendarEvent }) {
         <Icon name="users" size={18} />
       </span>
       <span className="grow">
-        Hacer la convocatoria contra {e.match?.opponent} ({shortDate(e.date)})
+        {t('Hacer la convocatoria contra')}{' '}{e.match?.opponent} ({shortDate(e.date)})
       </span>
       <Icon name="right" />
     </Link>

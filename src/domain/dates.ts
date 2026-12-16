@@ -1,5 +1,6 @@
 import { addDays, format, getISODay, parseISO, startOfISOWeek, endOfISOWeek, startOfMonth, endOfMonth, differenceInYears } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { ca, es } from 'date-fns/locale';
+import { getLang } from '../i18n';
 import type { ISODate } from './types';
 
 /** Fecha local del dispositivo en formato YYYY-MM-DD (no UTC). */
@@ -65,12 +66,25 @@ export function eachDay(from: ISODate, to: ISODate): ISODate[] {
   return out;
 }
 
-export const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-export const WEEKDAY_SHORT = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-export const WEEKDAY_ABBR = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+// La app recarga la página al cambiar de idioma: basta con leerlo al cargar el módulo.
+const CAT = getLang() === 'ca';
+
+export const WEEKDAY_NAMES = CAT
+  ? ['dilluns', 'dimarts', 'dimecres', 'dijous', 'divendres', 'dissabte', 'diumenge']
+  : ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+export const WEEKDAY_SHORT = CAT ? ['Dl', 'Dt', 'Dc', 'Dj', 'Dv', 'Ds', 'Dg'] : ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+export const WEEKDAY_ABBR = CAT ? ['Dl.', 'Dt.', 'Dc.', 'Dj.', 'Dv.', 'Ds.', 'Dg.'] : ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+/** En catalán, «de» se apostrofa ante vocal: «1 d’abril», «3 d’agost». */
+const apostrophe = (s: string) => s.replace(/\bde ([aeiouàèéíòóúh])/gi, 'd’$1');
+
+function formatDate(d: Date, pattern: string): string {
+  if (!CAT) return format(d, pattern, { locale: es });
+  return apostrophe(format(d, pattern.replace(/MMMM 'de' yyyy/, "LLLL 'de' yyyy"), { locale: ca }));
+}
 
 export function fmt(s: ISODate, pattern: string): string {
-  return format(fromISO(s), pattern, { locale: es });
+  return formatDate(fromISO(s), pattern);
 }
 
 /** "martes, 16 de diciembre" */
@@ -120,5 +134,5 @@ export function formatMinutes(min: number): string {
 }
 
 export function formatTimestamp(ms: number): string {
-  return format(new Date(ms), "d MMM yyyy, HH:mm", { locale: es });
+  return formatDate(new Date(ms), 'd MMM yyyy, HH:mm');
 }

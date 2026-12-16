@@ -2,6 +2,7 @@ import type { TrainingSlot } from '../domain/types';
 import { WEEKDAY_ABBR, WEEKDAY_SHORT } from '../domain/dates';
 import { uid } from '../domain/id';
 import { Icon } from '../ui/Icon';
+import { t } from '../i18n';
 
 /** Edición de los días/horarios habituales de entrenamiento. */
 export function SlotEditor({ slots, onChange, venues }: { slots: TrainingSlot[]; onChange: (s: TrainingSlot[]) => void; venues: string[] }) {
@@ -20,7 +21,7 @@ export function SlotEditor({ slots, onChange, venues }: { slots: TrainingSlot[];
   const update = (id: string, patch: Partial<TrainingSlot>) => onChange(slots.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   return (
     <div className="stack">
-      <div className="weekday-pick" role="group" aria-label="Días de entrenamiento">
+      <div className="weekday-pick" role="group" aria-label={t('Días de entrenamiento')}>
         {WEEKDAY_SHORT.map((d, i) => (
           <button
             key={d}
@@ -37,7 +38,7 @@ export function SlotEditor({ slots, onChange, venues }: { slots: TrainingSlot[];
       {slots.map((s) => (
         <div className="slot-row" key={s.id}>
           <label className="field">
-            <span className="field-label">Día</span>
+            <span className="field-label">{t('Día')}</span>
             <select className="input" value={s.weekday} onChange={(e) => update(s.id, { weekday: Number(e.target.value) })}>
               {WEEKDAY_ABBR.map((d, i) => (
                 <option key={d} value={i + 1}>
@@ -47,18 +48,18 @@ export function SlotEditor({ slots, onChange, venues }: { slots: TrainingSlot[];
             </select>
           </label>
           <label className="field">
-            <span className="field-label">Inicio</span>
+            <span className="field-label">{t('Inicio')}</span>
             <input className="input" type="time" value={s.start} onChange={(e) => update(s.id, { start: e.target.value })} />
           </label>
           <label className="field">
-            <span className="field-label">Fin</span>
+            <span className="field-label">{t('Fin')}</span>
             <input className="input" type="time" value={s.end} onChange={(e) => update(s.id, { end: e.target.value })} />
           </label>
           <label className="field venue">
-            <span className="field-label">Instalación</span>
-            <input className="input" list="venues-list" value={s.venue} onChange={(e) => update(s.id, { venue: e.target.value })} placeholder="Campo municipal" />
+            <span className="field-label">{t('Instalación')}</span>
+            <input className="input" list="venues-list" value={s.venue} onChange={(e) => update(s.id, { venue: e.target.value })} placeholder={t('Campo municipal')} />
           </label>
-          <button type="button" className="icon-btn" aria-label="Quitar día" onClick={() => onChange(slots.filter((x) => x.id !== s.id))}>
+          <button type="button" className="icon-btn" aria-label={t('Quitar día')} onClick={() => onChange(slots.filter((x) => x.id !== s.id))}>
             <Icon name="trash" />
           </button>
         </div>

@@ -247,7 +247,7 @@ function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
 }
 
 function ballPrims(at: Pt, doc: BoardDoc): Prim[] {
-  const r = tokenRadius(doc.pitch) * 0.52;
+  const r = tokenRadius(doc.pitch) * 0.62;
   const pent: number[] = [];
   for (let i = 0; i < 5; i++) {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;

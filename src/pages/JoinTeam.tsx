@@ -4,6 +4,7 @@ import { backend } from '../data/backend';
 import { ACTIVE_TEAM, setPref } from '../data/prefs';
 import { Field, Modal, useUI } from '../ui/ui';
 import { Icon } from '../ui/Icon';
+import { t, tData } from '../i18n';
 
 /** Unirse al equipo de otro entrenador con un código de invitación. */
 export function JoinTeamButton({ className = 'btn' }: { className?: string }) {
@@ -12,8 +13,7 @@ export function JoinTeamButton({ className = 'btn' }: { className?: string }) {
   return (
     <>
       <button className={className} onClick={() => setOpen(true)}>
-        <Icon name="users" /> Tengo un código de invitación
-      </button>
+        <Icon name="users" /> {t('Tengo un código de invitación')}</button>
       {open && <JoinTeamModal onClose={() => setOpen(false)} />}
     </>
   );
@@ -34,11 +34,11 @@ function JoinTeamModal({ onClose }: { onClose: () => void }) {
     setError('');
     try {
       const inv = await invites!.get(code);
-      if (!inv) setError('No existe ninguna invitación con ese código.');
-      else if (inv.expiresAt < Date.now()) setError('La invitación ha caducado. Pide un código nuevo.');
+      if (!inv) setError(t('No existe ninguna invitación con ese código.'));
+      else if (inv.expiresAt < Date.now()) setError(t('La invitación ha caducado. Pide un código nuevo.'));
       else setInvite(inv);
     } catch {
-      setError('No se pudo comprobar el código. Revisa la conexión.');
+      setError(t('No se pudo comprobar el código. Revisa la conexión.'));
     } finally {
       setBusy(false);
     }
@@ -49,13 +49,13 @@ function JoinTeamModal({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError('');
     try {
-      await invites!.join(invite, { name: name.trim() || user?.name || 'Miembro', email: user?.email });
+      await invites!.join(invite, { name: name.trim() || user?.name || t('Miembro'), email: user?.email });
       setPref(ACTIVE_TEAM, invite.teamId);
-      ui.toast(`Te has unido a ${invite.teamName}`);
+      ui.toast(t('Te has unido a {teamName}', { teamName: invite.teamName }));
       onClose();
     } catch (e) {
       console.warn(e);
-      setError('No se pudo completar. Puede que ya formes parte del equipo o que la invitación ya no sea válida.');
+      setError(t('No se pudo completar. Puede que ya formes parte del equipo o que la invitación ya no sea válida.'));
       setBusy(false);
     }
   };
@@ -64,27 +64,24 @@ function JoinTeamModal({ onClose }: { onClose: () => void }) {
     <Modal
       open
       onClose={onClose}
-      title="Unirse a un equipo"
+      title={t('Unirse a un equipo')}
       footer={
         <>
           <button className="btn ghost" onClick={onClose}>
-            Cancelar
-          </button>
+            {t('Cancelar')}</button>
           {invite ? (
             <button className="btn primary" onClick={join} disabled={busy}>
-              <Icon name="check" /> Unirme
-            </button>
+              <Icon name="check" /> {t('Unirme')}</button>
           ) : (
             <button className="btn primary" onClick={check} disabled={busy || code.trim().length < 8}>
-              Comprobar
-            </button>
+              {t('Comprobar')}</button>
           )}
         </>
       }
     >
       <div className="stack">
         {!invite ? (
-          <Field label="Código de invitación" hint="Te lo da el entrenador desde Equipo → Cuerpo técnico">
+          <Field label={t('Código de invitación')} hint={t('Te lo da el entrenador desde Equipo → Cuerpo técnico')}>
             <input
               className="input mono"
               value={code}
@@ -97,9 +94,9 @@ function JoinTeamModal({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <p>
-              Vas a unirte a <strong>{invite.teamName}</strong> como <strong>{invite.role}</strong>.
+              {t('Vas a unirte a')}{' '}<strong>{invite.teamName}</strong> {t('como')}{' '}<strong>{tData(invite.role)}</strong>.
             </p>
-            <Field label="Tu nombre en el equipo">
+            <Field label={t('Tu nombre en el equipo')}>
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
           </>

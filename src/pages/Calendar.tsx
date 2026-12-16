@@ -21,6 +21,7 @@ import { Icon } from '../ui/Icon';
 import { PageHeader, Segmented } from '../ui/ui';
 import { EventChip, EventRow, eventTitle, isCancelled } from './common';
 import { EventForm } from './EventForm';
+import { t } from '../i18n';
 
 type View = 'week' | 'month';
 
@@ -56,24 +57,22 @@ export function CalendarPage() {
   return (
     <div>
       <PageHeader
-        title="Calendario"
+        title={t('Calendario')}
         subtitle={season.name}
         actions={
           can('editEvents') && (
             <button className="btn primary" onClick={() => setCreating(selected ?? (anchor === today || view === 'week' ? today : anchor))}>
-              <Icon name="plus" /> Nuevo
-            </button>
+              <Icon name="plus" /> {t('Nuevo')}</button>
           )
         }
       />
       <div className="cal-toolbar">
-        <button className="icon-btn" onClick={() => move(-1)} aria-label={view === 'week' ? 'Semana anterior' : 'Mes anterior'}>
+        <button className="icon-btn" onClick={() => move(-1)} aria-label={view === 'week' ? t('Semana anterior') : t('Mes anterior')}>
           <Icon name="left" />
         </button>
         <button className="btn sm" onClick={() => go({ d: today, sel: view === 'month' ? today : undefined })}>
-          Hoy
-        </button>
-        <button className="icon-btn" onClick={() => move(1)} aria-label={view === 'week' ? 'Semana siguiente' : 'Mes siguiente'}>
+          {t('Hoy')}</button>
+        <button className="icon-btn" onClick={() => move(1)} aria-label={view === 'week' ? t('Semana siguiente') : t('Mes siguiente')}>
           <Icon name="right" />
         </button>
         <h2>{view === 'week' ? weekTitle(anchor) : capitalize(monthTitle(anchor))}</h2>
@@ -81,13 +80,13 @@ export function CalendarPage() {
           value={view}
           onChange={(v) => go({ v: v === 'month' ? 'month' : undefined, sel: undefined })}
           options={[
-            { value: 'week', label: 'Semana' },
-            { value: 'month', label: 'Mes' },
+            { value: 'week', label: t('Semana') },
+            { value: 'month', label: t('Mes') },
           ]}
-          ariaLabel="Vista"
+          ariaLabel={t('Vista')}
         />
       </div>
-      {outOfSeason && <p className="muted small">Estas fechas están fuera de la temporada {season.name}.</p>}
+      {outOfSeason && <p className="muted small">{t('Estas fechas están fuera de la temporada')}{' '}{season.name}.</p>}
 
       {view === 'week' ? (
         <div className="week">
@@ -100,9 +99,9 @@ export function CalendarPage() {
                   <span className="num">{fromISO(d).getDate()}</span>
                 </div>
                 <div className="day-events">
-                  {evs.length ? evs.map((e) => <EventChip key={e.id} e={e} />) : <span className="day-free">Libre</span>}
+                  {evs.length ? evs.map((e) => <EventChip key={e.id} e={e} />) : <span className="day-free">{t('Libre')}</span>}
                   {can('editEvents') && (
-                    <button className="btn ghost sm day-add" onClick={() => setCreating(d)} aria-label={`Añadir evento el ${longDate(d)}`}>
+                    <button className="btn ghost sm day-add" onClick={() => setCreating(d)} aria-label={t('Añadir evento el {v0}', { v0: longDate(d) })}>
                       <Icon name="plus" size={16} />
                     </button>
                   )}
@@ -147,8 +146,7 @@ export function CalendarPage() {
                 <h2>{capitalize(longDate(selected))}</h2>
                 {can('editEvents') && (
                   <button className="btn ghost sm" onClick={() => setCreating(selected)}>
-                    <Icon name="plus" /> Añadir
-                  </button>
+                    <Icon name="plus" /> {t('Añadir')}</button>
                 )}
               </div>
               {(byDate.get(selected) ?? []).length ? (
@@ -158,7 +156,7 @@ export function CalendarPage() {
                   ))}
                 </div>
               ) : (
-                <p className="muted">Día libre.</p>
+                <p className="muted">{t('Día libre.')}</p>
               )}
             </>
           )}

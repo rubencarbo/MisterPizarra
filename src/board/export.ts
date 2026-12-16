@@ -3,6 +3,7 @@ import { fitCamera, orientedSize, viewRect } from './geometry';
 import { buildScene } from './scene';
 import { drawScene } from './render-canvas';
 import { playStateAt, totalDuration } from './animation';
+import { t as tr } from '../i18n';
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -28,7 +29,7 @@ export async function exportPNG(doc: BoardDoc, t: number, trails: boolean, longS
   c.width = w;
   c.height = h;
   renderBoard(c.getContext('2d')!, doc, w, h, t, trails);
-  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo generar la imagen'))), 'image/png'));
+  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error(tr('No se pudo generar la imagen')))), 'image/png'));
 }
 
 export interface VideoResult {
@@ -81,7 +82,7 @@ export async function exportVideo(doc: BoardDoc, opts: VideoOptions = {}): Promi
       for (let i = 0; i < frames; i++) {
         if (opts.signal?.aborted) {
           await output.cancel();
-          throw new DOMException('Exportación cancelada', 'AbortError');
+          throw new DOMException(tr('Exportación cancelada'), 'AbortError');
         }
         drawAt(i);
         await source.add(i / fps, 1 / fps);
@@ -95,7 +96,7 @@ export async function exportVideo(doc: BoardDoc, opts: VideoOptions = {}): Promi
 }
 
 function recordRealtime(canvas: HTMLCanvasElement, drawAt: (i: number) => void, frames: number, fps: number, opts: VideoOptions): Promise<VideoResult> {
-  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) return Promise.reject(new Error('Este navegador no permite exportar vídeo'));
+  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) return Promise.reject(new Error(tr('Este navegador no permite exportar vídeo')));
   const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
   const stream = canvas.captureStream(fps);
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : undefined);
@@ -103,14 +104,14 @@ function recordRealtime(canvas: HTMLCanvasElement, drawAt: (i: number) => void, 
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   return new Promise((resolve, reject) => {
     rec.onstop = () => resolve({ blob: new Blob(chunks, { type: 'video/webm' }), ext: 'webm' });
-    rec.onerror = () => reject(new Error('Error al grabar el vídeo'));
+    rec.onerror = () => reject(new Error(tr('Error al grabar el vídeo')));
     drawAt(0);
     rec.start();
     const t0 = performance.now();
     const loop = () => {
       if (opts.signal?.aborted) {
         rec.stop();
-        reject(new DOMException('Exportación cancelada', 'AbortError'));
+        reject(new DOMException(tr('Exportación cancelada'), 'AbortError'));
         return;
       }
       const i = Math.min(frames - 1, Math.floor(((performance.now() - t0) / 1000) * fps));

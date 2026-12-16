@@ -9,6 +9,26 @@ Funciona en móvil, tableta y ordenador, también sin conexión. No requiere nin
 servicio de pago: con Firebase basta el plan gratuito (Spark), y sin Firebase la
 app funciona en modo local (solo en ese dispositivo).
 
+Toda la interfaz está en **castellano y catalán** (selector ES / CA en la
+pantalla de entrada, en la configuración inicial y en Más → Idioma), incluido
+el contenido de la biblioteca inicial de ejercicios y tácticas.
+
+## La pizarra
+
+- **Campo quieto**: un dedo nunca mueve el campo. Para moverlo o ampliarlo se
+  usan dos dedos (arrastrar para mover, pellizcar para ampliar); con ratón,
+  Ctrl + rueda para ampliar y botón derecho o central para mover.
+- **Editar es arrastrar**: las fichas se arrastran desde la barra inferior al
+  campo (o se tocan para añadirlas en el centro); para mover una ficha se pulsa
+  sobre ella y se arrastra. Al seleccionar algo aparece una barra pequeña con
+  lo único que se puede hacer con ello (dorsal, color, duplicar, borrar…).
+- **Flechas**: Pase, Conducción, Carrera y Lápiz están a mano; el resto de
+  flechas, material, zonas y texto, en «Más».
+- **Pizarra en blanco**: se empieza con el campo vacío, se colocan jugadores y
+  material y al final se elige **Estática** (una imagen) o **Con movimiento**
+  (momentos que se animan uno tras otro).
+- **Campo**: qué parte se ve, orientación, aspecto y tamaño de las fichas.
+
 La especificación funcional está en [`docs/especificacion-funcional.md`](docs/especificacion-funcional.md)
 y las decisiones técnicas en [`docs/decisiones-tecnicas.md`](docs/decisiones-tecnicas.md).
 
@@ -96,7 +116,10 @@ src/
   domain/      tipos, fechas, recurrencia de entrenamientos, ejercicios predefinidos
   board/       motor de pizarra: modelo, geometría, animación, render Canvas/SVG,
                interacción (view.ts), operaciones, exportación PNG/vídeo
-  board/editor editor de pizarra a pantalla completa (React)
+  board/editor editor de pizarra (React): BoardStudio se comparte entre la app
+               y la demo; BoardEditor añade guardado y exportación
+  i18n/        t() y diccionario catalán (ca.ts, ca-content.ts); la prueba
+               tests/i18n.test.ts avisa si falta alguna traducción
   data/        capa de datos: interfaz DataStore con dos implementaciones
                (firebase.ts = Firestore, local.ts = IndexedDB), repo.ts con las
                operaciones de negocio, autenticación e invitaciones

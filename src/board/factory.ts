@@ -18,6 +18,7 @@ import type {
 } from './model';
 import { DEFAULT_TEAM_COLORS, EQUIPMENT_COLORS, LINE_KIND_DEFAULTS } from './scene';
 import { PITCH_L } from './geometry';
+import { t } from '../i18n';
 
 export function defaultPitch(kind: 'tactic' | 'exercise'): PitchSettings {
   return {
@@ -43,7 +44,7 @@ export function newBoard(teamId: string, kind: 'tactic' | 'exercise', name?: str
   return {
     id: uid(),
     teamId,
-    name: name ?? (kind === 'tactic' ? 'Nueva pizarra' : 'Diagrama de ejercicio'),
+    name: name ?? (kind === 'tactic' ? t('Nueva pizarra') : t('Diagrama de ejercicio')),
     kind,
     pitch: defaultPitch(kind),
     objects: [],
@@ -108,7 +109,7 @@ export function makeZone(shape: 'rect' | 'ellipse', a: Pt, b: Pt, color = '#facc
   };
 }
 
-export function makeText(at: Pt, text = 'Texto'): TextObj {
+export function makeText(at: Pt, text = t('Texto')): TextObj {
   return { id: uid(), type: 'text', text, size: 2.4, color: '#ffffff', bold: true, x: at.x, y: at.y };
 }
 

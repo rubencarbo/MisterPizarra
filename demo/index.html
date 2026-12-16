@@ -6,92 +6,14 @@
     <title>Pizarra táctica</title>
     <meta
       name="claude:search"
-      content="Demostración interactiva de una pizarra táctica de fútbol: se elige un ejercicio o una jugada de una biblioteca y se ve sobre el campo, con animación por momentos, controles de reproducción y modo de edición. Parece una pizarra de entrenador digital con fichas de jugadores, balón, conos, flechas de pase y zonas sobre un campo de césped."
+      content="Demostración interactiva de una pizarra táctica de fútbol, en castellano y catalán: se elige un ejercicio o una jugada de una biblioteca (o se empieza con una pizarra en blanco) y se ve sobre el campo, estática o animada por momentos y un modo de edición pensado para el dedo (fichas que se arrastran al campo, flechas de pase, conducción y carrera). Parece una pizarra de entrenador digital con fichas de jugadores, balón, conos y porterías sobre un campo de césped."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <header class="top">
-      <div class="brand">
-        <svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#facc15" /><rect x="9" y="14" width="46" height="36" rx="3" fill="none" stroke="#0f3d22" stroke-width="3" /><line x1="32" y1="14" x2="32" y2="50" stroke="#0f3d22" stroke-width="3" /><circle cx="32" cy="32" r="6" fill="none" stroke="#0f3d22" stroke-width="3" /></svg>
-        <div>
-          <h1>Pizarra táctica</h1>
-          <p>Mister Pizarra · demostración del visor y editor de ejercicios y jugadas</p>
-        </div>
-      </div>
-      <div class="mode" role="radiogroup" aria-label="Modo">
-        <button id="mode-view" role="radio" aria-checked="true" class="on">Ver</button>
-        <button id="mode-edit" role="radio" aria-checked="false">Editar</button>
-      </div>
-    </header>
-
-    <div class="wrap">
-      <section class="stage" aria-label="Pizarra">
-        <div class="stage-head">
-          <div class="grow">
-            <h2 id="cur-title">Cargando…</h2>
-            <div id="cur-meta" class="meta"></div>
-          </div>
-          <button id="reset" class="btn ghost" title="Volver al diagrama original">Restablecer</button>
-        </div>
-
-        <div id="toolbar" class="toolbar" hidden></div>
-        <div id="board" class="board"></div>
-
-        <div class="player">
-          <div class="pl-row">
-            <button id="restart" class="ib" aria-label="Volver al inicio" title="Volver al inicio"></button>
-            <button id="prev" class="ib" aria-label="Momento anterior" title="Momento anterior"></button>
-            <button id="play" class="ib big" aria-label="Reproducir" title="Reproducir (espacio)"></button>
-            <button id="next" class="ib" aria-label="Momento siguiente" title="Momento siguiente"></button>
-            <div class="progress" aria-hidden="true"><span id="prog"></span></div>
-            <div class="seg" id="speed" role="radiogroup" aria-label="Velocidad"></div>
-          </div>
-          <div class="pl-row">
-            <div id="frames" class="frames" aria-label="Momentos de la animación"></div>
-            <div class="view-ctl">
-              <button id="trails" class="chip on" aria-pressed="true" title="Estelas de movimiento">Estelas</button>
-              <button id="orient" class="chip" title="Girar campo">Vertical</button>
-              <select id="theme" aria-label="Aspecto del campo">
-                <option value="grass">Césped</option>
-                <option value="light">Claro (imprimir)</option>
-                <option value="dark">Nocturno</option>
-              </select>
-              <button id="zout" class="ib sm" aria-label="Alejar"></button>
-              <button id="zfit" class="ib sm" aria-label="Ajustar"></button>
-              <button id="zin" class="ib sm" aria-label="Acercar"></button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <aside class="lib" aria-label="Biblioteca">
-        <div class="tabs" role="tablist">
-          <button id="tab-ex" role="tab" aria-selected="true" class="on">Ejercicios <b id="n-ex"></b></button>
-          <button id="tab-tac" role="tab" aria-selected="false">Tácticas <b id="n-tac"></b></button>
-        </div>
-        <label class="search"><span class="sr">Buscar</span><input id="q" type="search" placeholder="Buscar ejercicio, material, objetivo…" autocomplete="off" /></label>
-        <div id="cats" class="cats"></div>
-        <ul id="list" class="list"></ul>
-      </aside>
-
-      <aside class="info" aria-label="Ficha">
-        <div id="info"></div>
-        <details class="howto">
-          <summary>Cómo se usa la pizarra</summary>
-          <ul>
-            <li><b>Ver:</b> elige un ejercicio o una táctica y pulsa reproducir. Los botones ‹ › pasan de un momento a otro.</li>
-            <li><b>Zoom:</b> rueda del ratón, pellizco con dos dedos o los botones −/+. Arrastra el campo para desplazarlo.</li>
-            <li><b>Editar:</b> mueve fichas, añade jugadores, balón y material, dibuja pases, conducciones, zonas o a mano alzada.</li>
-            <li><b>Animar:</b> añade un momento con «+ Momento», mueve las fichas a su nueva posición y reproduce: la app interpola el movimiento.</li>
-            <li><b>Atajos:</b> Ctrl+Z / Ctrl+Y deshacer y rehacer, Supr borrar, Ctrl+D duplicar, flechas para ajustar.</li>
-          </ul>
-        </details>
-      </aside>
-    </div>
-    <footer class="foot">Ejercicios y jugadas de ejemplo de la biblioteca inicial de la app; todo es editable. Los cambios de esta demostración no se guardan.</footer>
-    <script type="module" src="./main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
   </body>
 </html>

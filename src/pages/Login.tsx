@@ -2,23 +2,25 @@ import { useState, type FormEvent } from 'react';
 import { backend } from '../data/backend';
 import { Field, useUI } from '../ui/ui';
 import { Icon } from '../ui/Icon';
+import { t } from '../i18n';
+import { LangSwitch } from '../ui/LangSwitch';
 
 const AUTH_ERRORS: Record<string, string> = {
-  'auth/invalid-email': 'El correo no es válido.',
-  'auth/invalid-credential': 'Correo o contraseña incorrectos.',
-  'auth/wrong-password': 'Correo o contraseña incorrectos.',
-  'auth/user-not-found': 'No hay ninguna cuenta con ese correo.',
-  'auth/email-already-in-use': 'Ya existe una cuenta con ese correo. Entra con ella.',
-  'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.',
-  'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.',
-  'auth/network-request-failed': 'Sin conexión. Para entrar la primera vez hace falta internet.',
-  'auth/popup-closed-by-user': 'Se cerró la ventana de Google antes de terminar.',
-  'auth/operation-not-allowed': 'Este método de acceso no está activado en el proyecto de Firebase.',
+  'auth/invalid-email': t('El correo no es válido.'),
+  'auth/invalid-credential': t('Correo o contraseña incorrectos.'),
+  'auth/wrong-password': t('Correo o contraseña incorrectos.'),
+  'auth/user-not-found': t('No hay ninguna cuenta con ese correo.'),
+  'auth/email-already-in-use': t('Ya existe una cuenta con ese correo. Entra con ella.'),
+  'auth/weak-password': t('La contraseña debe tener al menos 6 caracteres.'),
+  'auth/too-many-requests': t('Demasiados intentos. Espera unos minutos.'),
+  'auth/network-request-failed': t('Sin conexión. Para entrar la primera vez hace falta internet.'),
+  'auth/popup-closed-by-user': t('Se cerró la ventana de Google antes de terminar.'),
+  'auth/operation-not-allowed': t('Este método de acceso no está activado en el proyecto de Firebase.'),
 };
 
 export function authMessage(e: unknown): string {
   const code = (e as { code?: string })?.code ?? '';
-  return AUTH_ERRORS[code] ?? 'No se pudo completar. Inténtalo de nuevo.';
+  return AUTH_ERRORS[code] ?? t('No se pudo completar. Inténtalo de nuevo.');
 }
 
 /**
@@ -56,21 +58,24 @@ export function Login() {
 
   const reset = () => {
     if (!email.trim()) {
-      setError('Escribe tu correo y vuelve a pulsar «¿Olvidaste la contraseña?».');
+      setError(t('Escribe tu correo y vuelve a pulsar «¿Olvidaste la contraseña?».'));
       return;
     }
     run(async () => {
       await auth.resetPassword(email);
-      ui.toast('Te hemos enviado un correo para restablecer la contraseña');
+      ui.toast(t('Te hemos enviado un correo para restablecer la contraseña'));
     });
   };
 
   return (
     <div className="wizard login">
+      <div className="wizard-lang">
+        <LangSwitch size="sm" />
+      </div>
       <div className="wizard-hero">
         <img src="./icon.svg" alt="" />
         <h1>Mister Pizarra</h1>
-        <p className="muted">Planifica entrenamientos, partidos y tácticas. Tus datos se sincronizan entre tus dispositivos y con tu cuerpo técnico.</p>
+        <p className="muted">{t('Planifica entrenamientos, partidos y tácticas. Tus datos se sincronizan entre tus dispositivos y con tu cuerpo técnico.')}</p>
       </div>
       <div className="card stack">
         <button className="btn block" disabled={busy} onClick={() => run(auth.signInGoogle)}>
@@ -80,21 +85,20 @@ export function Login() {
             <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
             <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
           </svg>
-          Continuar con Google
-        </button>
+          {t('Continuar con Google')}</button>
         <div className="divider-text">
-          <span>o con tu correo</span>
+          <span>{t('o con tu correo')}</span>
         </div>
         <form className="stack" onSubmit={submit}>
           {mode === 'up' && (
-            <Field label="Tu nombre">
+            <Field label={t('Tu nombre')}>
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
             </Field>
           )}
-          <Field label="Correo electrónico">
+          <Field label={t('Correo electrónico')}>
             <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
           </Field>
-          <Field label="Contraseña" hint={mode === 'up' ? 'Al menos 6 caracteres' : undefined}>
+          <Field label={t('Contraseña')} hint={mode === 'up' ? t('Al menos 6 caracteres') : undefined}>
             <input
               className="input"
               type="password"
@@ -111,23 +115,21 @@ export function Login() {
             </p>
           )}
           <button className="btn primary block" type="submit" disabled={busy}>
-            <Icon name="check" /> {mode === 'in' ? 'Entrar' : 'Crear cuenta'}
+            <Icon name="check" /> {mode === 'in' ? t('Entrar') : t('Crear cuenta')}
           </button>
         </form>
         <div className="row between small">
           <button className="link" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
-            {mode === 'in' ? 'Crear una cuenta nueva' : 'Ya tengo cuenta'}
+            {mode === 'in' ? t('Crear una cuenta nueva') : t('Ya tengo cuenta')}
           </button>
           {mode === 'in' && (
             <button className="link" onClick={reset}>
-              ¿Olvidaste la contraseña?
-            </button>
+              {t('¿Olvidaste la contraseña?')}</button>
           )}
         </div>
       </div>
       <p className="muted small center" style={{ marginTop: 16 }}>
-        Los datos de los jugadores solo los ve el cuerpo técnico del equipo con permiso para ello.
-      </p>
+        {t('Los datos de los jugadores solo los ve el cuerpo técnico del equipo con permiso para ello.')}</p>
     </div>
   );
 }

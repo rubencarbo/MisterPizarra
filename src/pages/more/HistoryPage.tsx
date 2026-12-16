@@ -5,6 +5,7 @@ import { useTeam } from '../../state/team';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/ui';
 import { EventRow, eventTitle } from '../common';
+import { t } from '../../i18n';
 
 /** Historial: cambios en el calendario y partidos disputados. */
 export function HistoryPage() {
@@ -21,9 +22,9 @@ export function HistoryPage() {
 
   return (
     <div className="stack">
-      <PageHeader back={() => nav('/mas')} title="Historial" subtitle={season.name} />
+      <PageHeader back={() => nav('/mas')} title={t('Historial')} subtitle={season.name} />
       <div className="section-title">
-        <h2>Partidos</h2>
+        <h2>{t('Partidos')}</h2>
       </div>
       {played.length ? (
         <div className="list">
@@ -32,10 +33,10 @@ export function HistoryPage() {
           ))}
         </div>
       ) : (
-        <p className="muted">Aún no se ha jugado ningún partido esta temporada.</p>
+        <p className="muted">{t('Aún no se ha jugado ningún partido esta temporada.')}</p>
       )}
       <div className="section-title">
-        <h2>Últimos cambios</h2>
+        <h2>{t('Últimos cambios')}</h2>
       </div>
       {changes.length ? (
         <div className="list">
@@ -55,7 +56,7 @@ export function HistoryPage() {
           ))}
         </div>
       ) : (
-        <p className="muted">Sin cambios registrados.</p>
+        <p className="muted">{t('Sin cambios registrados.')}</p>
       )}
     </div>
   );

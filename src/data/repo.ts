@@ -23,11 +23,13 @@ import type { BoardDoc } from '../board/model';
 import { applySeriesEdit, planSeason, planSlotRemoval, type ChangeScope, type SlotChanges } from '../domain/recurrence';
 import { defaultSettings, permissionsFor } from '../domain/defaults';
 import { PREDEFINED } from '../domain/predefined';
+import { localizeExercise } from '../domain/localize';
 import { buildPredefined } from '../domain/buildPredefined';
 import { uid } from '../domain/id';
 import { backend, currentUid, store } from './backend';
 import { chunk, delOp, docId, setOp, TEAM_COLS, type Col, type Cond, type Op } from './store';
 import { ACTIVE_TEAM, activeSeasonKey, setPref } from './prefs';
+import { t } from '../i18n';
 
 export { uid };
 
@@ -79,15 +81,15 @@ export async function createTeam(input: NewTeamInput): Promise<string> {
   const now = Date.now();
   const user = backend().auth.current();
   const me = currentUid();
-  const coachName = input.coachName?.trim() || user?.name || 'Entrenador';
+  const coachName = input.coachName?.trim() || user?.name || t('Entrenador');
   const coach: StaffMember = {
     id: uid(),
     teamId: '',
     name: coachName,
-    role: 'Entrenador principal',
+    role: t('Entrenador principal'),
     email: user?.email,
     isHeadCoach: true,
-    permissions: permissionsFor('Entrenador principal'),
+    permissions: permissionsFor(t('Entrenador principal')),
     createdAt: now,
   };
   const member: TeamMember = {
@@ -285,7 +287,7 @@ export function newEvent(teamId: string, seasonId: string, partial: Partial<Cale
     teamId,
     seasonId,
     type: 'training',
-    title: 'Entrenamiento',
+    title: t('Entrenamiento'),
     date: partial.date ?? new Date().toISOString().slice(0, 10),
     createdAt: now,
     updatedAt: now,
@@ -312,7 +314,7 @@ export function saveStaff(staff: StaffMember, team: Team) {
 
 /** Quita el acceso de una cuenta al equipo (no se puede con el propietario). */
 export function removeMember(team: Team, memberUid: string) {
-  if (memberUid === team.ownerUid) throw new Error('El propietario no se puede quitar');
+  if (memberUid === team.ownerUid) throw new Error(t('El propietario no se puede quitar'));
   return store().commit([{ kind: 'member', teamId: team.id, uid: memberUid, member: null }], { confirm: backend().mode === 'cloud' });
 }
 
@@ -357,7 +359,7 @@ function predefinedOps(teamId: string, existing: Set<string>, now: number): Op[]
   const ops: Op[] = [];
   for (const p of PREDEFINED) {
     if (existing.has(p.key)) continue;
-    const r = buildPredefined(teamId, p, now);
+    const r = buildPredefined(teamId, localizeExercise(p), now);
     ops.push(setOp('exercises', teamId, r.exercise));
     if (r.board) ops.push(setOp('boards', teamId, r.board));
   }
@@ -384,7 +386,7 @@ export async function duplicateExercise(ex: Exercise): Promise<Exercise> {
   const copy: Exercise = {
     ...ex,
     id: uid(),
-    name: `${ex.name} (copia)`,
+    name: t('{name} (copia)', { name: ex.name }),
     boardId: undefined,
     favorite: false,
     predefinedKey: undefined,
@@ -410,7 +412,7 @@ export async function deleteExercise(ex: Exercise): Promise<() => Promise<void>>
 
 export function newSession(teamId: string, partial: Partial<Session> = {}): Session {
   const now = Date.now();
-  return { id: uid(), teamId, title: 'Sesión de entrenamiento', blocks: [], status: 'planned', createdAt: now, updatedAt: now, ...partial };
+  return { id: uid(), teamId, title: t('Sesión de entrenamiento'), blocks: [], status: 'planned', createdAt: now, updatedAt: now, ...partial };
 }
 
 export async function duplicateSession(s: Session, overrides: Partial<Session> = {}): Promise<Session> {
@@ -465,8 +467,8 @@ export async function exportTeam(team: Team): Promise<Backup> {
 
 export function parseBackup(text: string): Backup {
   const b = JSON.parse(text) as Backup;
-  if (b?.format !== BACKUP_FORMAT || !b.team?.id || typeof b.data !== 'object') throw new Error('El archivo no es una copia de seguridad de Mister Pizarra');
-  if (b.version > BACKUP_VERSION) throw new Error('La copia es de una versión más reciente de la app');
+  if (b?.format !== BACKUP_FORMAT || !b.team?.id || typeof b.data !== 'object') throw new Error(t('El archivo no es una copia de seguridad de Mister Pizarra'));
+  if (b.version > BACKUP_VERSION) throw new Error(t('La copia es de una versión más reciente de la app'));
   return b;
 }
 
@@ -488,10 +490,10 @@ export async function importBackup(b: Backup): Promise<string> {
     memberUids: [me],
     members: {
       [me]: {
-        name: user?.name ?? head?.name ?? 'Entrenador',
-        role: 'Entrenador principal',
+        name: user?.name ?? head?.name ?? t('Entrenador'),
+        role: t('Entrenador principal'),
         email: user?.email,
-        permissions: permissionsFor('Entrenador principal'),
+        permissions: permissionsFor(t('Entrenador principal')),
         staffId: head?.id,
         joinedAt: now,
       },

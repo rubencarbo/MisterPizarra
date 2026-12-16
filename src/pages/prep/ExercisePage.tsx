@@ -12,6 +12,7 @@ import { useTeam } from '../../state/team';
 import { Icon } from '../../ui/Icon';
 import { Empty, Field, Modal, PageHeader, Segmented, useUI } from '../../ui/ui';
 import { Thumb } from '../common';
+import { t } from '../../i18n';
 
 export function ExercisePage() {
   const { id } = useParams();
@@ -20,10 +21,9 @@ export function ExercisePage() {
   if (ex === undefined) return null;
   if (ex === null)
     return (
-      <Empty icon="list" title="Este ejercicio ya no existe">
+      <Empty icon="list" title={t('Este ejercicio ya no existe')}>
         <Link to="/preparacion?tab=ejercicios" className="btn">
-          Volver a la biblioteca
-        </Link>
+          {t('Volver a la biblioteca')}</Link>
       </Empty>
     );
   return <ExerciseForm key={ex.id} initial={ex} />;
@@ -64,7 +64,7 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
       nav(`/pizarra/${ex.boardId}`);
       return;
     }
-    const b = newBoard(team.id, 'exercise', ex.name || 'Diagrama');
+    const b = newBoard(team.id, 'exercise', ex.name || t('Diagrama'));
     b.exerciseId = ex.id;
     b.thumbnail = boardToSVG(b, 0, 360);
     await put('boards', b);
@@ -76,19 +76,19 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
     const choice = await ui.choose<'dup' | 'del'>({
       title: ex.name,
       options: [
-        { value: 'dup', label: 'Duplicar', hint: 'Copia el ejercicio y su diagrama para crear una variante' },
-        { value: 'del', label: 'Eliminar', hint: 'Las sesiones que lo usan conservan el bloque con su título', danger: true },
+        { value: 'dup', label: t('Duplicar'), hint: t('Copia el ejercicio y su diagrama para crear una variante') },
+        { value: 'del', label: t('Eliminar'), hint: t('Las sesiones que lo usan conservan el bloque con su título'), danger: true },
       ],
     });
     if (choice === 'dup') {
       const copy = await duplicateExercise(ex);
-      ui.toast('Ejercicio duplicado');
+      ui.toast(t('Ejercicio duplicado'));
       nav(`/preparacion/ejercicio/${copy.id}`);
     }
     if (choice === 'del') {
       const undo = await deleteExercise(ex);
       nav('/preparacion?tab=ejercicios');
-      ui.toast('Ejercicio eliminado', { label: 'Deshacer', run: () => void undo() });
+      ui.toast(t('Ejercicio eliminado'), { label: t('Deshacer'), run: () => void undo() });
     }
   };
 
@@ -96,20 +96,19 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
     <div className="stack">
       <PageHeader
         back={() => nav('/preparacion?tab=ejercicios')}
-        title={ex.name || 'Ejercicio sin nombre'}
-        subtitle={ex.predefinedKey ? 'De la biblioteca inicial · editable' : ex.categories.join(' · ')}
+        title={ex.name || t('Ejercicio sin nombre')}
+        subtitle={ex.predefinedKey ? t('De la biblioteca inicial · editable') : ex.categories.join(' · ')}
         actions={
           <>
-            <button className={'icon-btn' + (ex.favorite ? ' on' : '')} onClick={() => set({ favorite: !ex.favorite })} aria-pressed={!!ex.favorite} aria-label="Favorito" disabled={!editable}>
+            <button className={'icon-btn' + (ex.favorite ? ' on' : '')} onClick={() => set({ favorite: !ex.favorite })} aria-pressed={!!ex.favorite} aria-label={t('Favorito')} disabled={!editable}>
               <Icon name="star" />
             </button>
             {can('editSessions') && (
               <button className="btn" onClick={() => setAdding(true)}>
-                <Icon name="plus" /> A una sesión
-              </button>
+                <Icon name="plus" /> {t('A una sesión')}</button>
             )}
             {editable && (
-              <button className="btn" onClick={more} aria-label="Más opciones">
+              <button className="btn" onClick={more} aria-label={t('Más opciones')}>
                 <Icon name="more" />
               </button>
             )}
@@ -121,17 +120,17 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
           <button className="diagram-btn" onClick={openDiagram} disabled={!editable && !ex.boardId}>
             <Thumb svg={board?.thumbnail} />
             <span className="btn sm">
-              <Icon name={editable ? 'edit' : 'eye'} /> {ex.boardId ? (editable ? 'Abrir diagrama' : 'Ver diagrama') : 'Dibujar diagrama'}
-              {board && board.frames.length > 1 ? ` · ${board.frames.length} momentos` : ''}
+              <Icon name={editable ? 'edit' : 'eye'} /> {ex.boardId ? (editable ? t('Abrir diagrama') : t('Ver diagrama')) : t('Dibujar diagrama')}
+              {board && board.frames.length > 1 ? t(' · {length} momentos', { length: board.frames.length }) : ''}
             </span>
           </button>
         </section>
         <fieldset className="card stack" disabled={!editable} style={{ border: 0 }}>
           <div className="form-grid">
-            <Field label="Nombre" className="span-all">
+            <Field label={t('Nombre')} className="span-all">
               <input className="input" value={ex.name} onChange={(e) => set({ name: e.target.value })} autoFocus={params.has('nuevo')} onFocus={(e) => params.has('nuevo') && e.target.select()} />
             </Field>
-            <Field label="Duración (min)">
+            <Field label={t('Duración (min)')}>
               <input
                 className="input"
                 type="number"
@@ -141,7 +140,7 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
                 onChange={(e) => set({ duration: e.target.value === '' ? undefined : Number(e.target.value) })}
               />
             </Field>
-            <Field label="Jugadores (mín.–máx.)">
+            <Field label={t('Jugadores (mín.–máx.)')}>
               <div className="row">
                 <input
                   className="input"
@@ -149,7 +148,7 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
                   min={0}
                   value={ex.minPlayers ?? ''}
                   onChange={(e) => set({ minPlayers: e.target.value === '' ? undefined : Number(e.target.value) })}
-                  aria-label="Mínimo de jugadores"
+                  aria-label={t('Mínimo de jugadores')}
                 />
                 <input
                   className="input"
@@ -157,12 +156,12 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
                   min={0}
                   value={ex.maxPlayers ?? ''}
                   onChange={(e) => set({ maxPlayers: e.target.value === '' ? undefined : Number(e.target.value) })}
-                  aria-label="Máximo de jugadores"
+                  aria-label={t('Máximo de jugadores')}
                 />
               </div>
             </Field>
           </div>
-          <Field label="Categorías">
+          <Field label={t('Categorías')}>
             <div className="chips">
               {categories.map((c) => (
                 <button
@@ -178,7 +177,7 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
             </div>
           </Field>
           <div className="row between wrap">
-            <span className="muted small">Nivel de detalle de la ficha</span>
+            <span className="muted small">{t('Nivel de detalle de la ficha')}</span>
             <Segmented<Complexity>
               size="sm"
               value={level}
@@ -202,10 +201,9 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
           ))}
           {ex.videoUrl && /^https?:\/\//.test(ex.videoUrl) && (
             <a href={ex.videoUrl} target="_blank" rel="noreferrer" className="btn sm" style={{ alignSelf: 'flex-start' }}>
-              <Icon name="film" /> Abrir vídeo
-            </a>
+              <Icon name="film" /> {t('Abrir vídeo')}</a>
           )}
-          {editable && <p className="muted small">{dirty ? 'Guardando…' : 'Los cambios se guardan automáticamente.'}</p>}
+          {editable && <p className="muted small">{dirty ? t('Guardando…') : t('Los cambios se guardan automáticamente.')}</p>}
         </fieldset>
       </div>
       {adding && <AddToSession exercise={ex} onClose={() => setAdding(false)} />}
@@ -227,11 +225,11 @@ function AddToSession({ exercise, onClose }: { exercise: Exercise; onClose: () =
       updatedAt: Date.now(),
     });
     onClose();
-    ui.toast(`Añadido a «${s.title}»`, { label: 'Abrir', run: () => nav(`/preparacion/sesion/${s.id}`) });
+    ui.toast(t('Añadido a «{title}»', { title: s.title }), { label: t('Abrir'), run: () => nav(`/preparacion/sesion/${s.id}`) });
   };
 
   return (
-    <Modal open onClose={onClose} title="Añadir a una sesión">
+    <Modal open onClose={onClose} title={t('Añadir a una sesión')}>
       {list.length ? (
         <div className="list">
           {list.map((s) => (
@@ -239,15 +237,14 @@ function AddToSession({ exercise, onClose }: { exercise: Exercise; onClose: () =
               <div className="grow">
                 <div className="title">{s.title}</div>
                 <div className="sub">
-                  {s.date ? capitalize(longDate(s.date)) : s.isTemplate ? 'Plantilla' : 'Sin fecha'} · {s.blocks.length} bloques
-                </div>
+                  {s.date ? capitalize(longDate(s.date)) : s.isTemplate ? t('Plantilla') : t('Sin fecha')} · {s.blocks.length} {t('bloques')}</div>
               </div>
               <Icon name="plus" />
             </button>
           ))}
         </div>
       ) : (
-        <p className="muted">No hay sesiones próximas. Crea una desde Preparación o desde un entrenamiento.</p>
+        <p className="muted">{t('No hay sesiones próximas. Crea una desde Preparación o desde un entrenamiento.')}</p>
       )}
     </Modal>
   );

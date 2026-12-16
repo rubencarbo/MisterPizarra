@@ -1,0 +1,358 @@
+import './demo.css';
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { BoardDoc } from '../src/board/model';
+import type { BoardView } from '../src/board/view';
+import { boardToSVG } from '../src/board/render-svg';
+import { orientedSize, viewRect } from '../src/board/geometry';
+import { BoardStudio } from '../src/board/editor/BoardStudio';
+import { PREDEFINED } from '../src/domain/predefined';
+import { buildPredefined } from '../src/domain/buildPredefined';
+import { TACTICS } from '../src/domain/tacticTemplates';
+import { newBoard } from '../src/board/factory';
+import { localizeExercise, localizeTactic } from '../src/domain/localize';
+import { LANGS, setLang, t, tn, useLang, type Lang } from '../src/i18n';
+
+interface Item {
+  kind: 'ex' | 'tac' | 'blank';
+  key: string;
+  name: string;
+  cats: string[];
+  search: string;
+  make: () => BoardDoc;
+  thumb: string;
+  facts: [string, string][];
+  sections: [string, string | string[] | undefined][];
+}
+
+const TEAM = 'demo';
+
+const BLANK = 'blank';
+
+function blankItem(): Item {
+  return {
+    kind: 'blank',
+    key: BLANK,
+    name: t('Pizarra en blanco'),
+    cats: [],
+    search: '',
+    make: () => newBoard(TEAM, 'tactic', t('Pizarra en blanco')),
+    thumb: '',
+    facts: [[t('Tipo'), t('Pizarra en blanco')]],
+    sections: [
+      [
+        t('Cómo empezar'),
+        [
+          t('Elige qué parte del campo se ve con el botón «Campo».'),
+          t('Arrastra jugadores, balón y material desde la barra de abajo.'),
+          t('Dibuja pases y movimientos con las flechas.'),
+          t('Al final decide: «Estática» (una sola imagen) o «Con movimiento» (momentos que se animan).'),
+        ],
+      ],
+    ],
+  };
+}
+
+function buildItems(): Item[] {
+  const items: Item[] = [blankItem()];
+  for (const raw of TACTICS) {
+    const x = localizeTactic(raw);
+    const doc = raw.build(TEAM);
+    items.push({
+      kind: 'tac',
+      key: x.key,
+      name: x.name,
+      cats: [t('Táctica')],
+      search: `${x.name} ${x.summary}`.toLowerCase(),
+      make: () => raw.build(TEAM),
+      thumb: boardToSVG(doc, doc.frames.length - 1, 168),
+      facts: [
+        [t('Tipo'), t('Recurso táctico')],
+        [t('Momentos'), String(doc.frames.length)],
+      ],
+      sections: [
+        [t('Idea'), x.summary],
+        [t('Claves'), x.points],
+      ],
+    });
+  }
+  for (const raw of PREDEFINED) {
+    const p = localizeExercise(raw);
+    const built = buildPredefined(TEAM, p);
+    const cats = p.categories;
+    items.push({
+      kind: 'ex',
+      key: p.key,
+      name: p.name,
+      cats,
+      search: [p.name, p.description, p.objectives, p.material, cats.join(' ')].join(' ').toLowerCase(),
+      make: () => buildPredefined(TEAM, p).board!,
+      thumb: boardToSVG(built.board!, built.board!.frames.length - 1, 168),
+      facts: [
+        [t('Duración'), `${p.duration} min`],
+        [t('Participantes'), p.players],
+        [t('Espacio'), p.space],
+        [t('Material'), p.material],
+      ],
+      sections: [
+        [t('Objetivo'), p.objectives],
+        [t('Organización'), p.organization],
+        [t('Desarrollo'), p.development],
+        [t('Reglas'), p.rules],
+        [t('Puntos de corrección'), p.coachingPoints],
+        [t('Para simplificar'), p.easier],
+        [t('Para aumentar la dificultad'), p.harder],
+      ],
+    });
+  }
+  return items;
+}
+
+/** En pantallas estrechas el alto del campo sigue su proporción para no dejar hueco vacío. */
+function useBoardHeight(doc: BoardDoc | undefined, editing: boolean): number | undefined {
+  const [h, setH] = useState<number>();
+  useEffect(() => {
+    const calc = () => {
+      if (!doc || window.innerWidth >= 760) return setH(undefined);
+      const sz = orientedSize(viewRect(doc.pitch), doc.pitch.orientation);
+      const w = Math.min(window.innerWidth, 1600) - 24;
+      const ideal = w * (sz.h / sz.w) * 1.08 + 16;
+      setH(Math.round(Math.max(240, Math.min(ideal, window.innerHeight * (editing ? 0.58 : 0.7)))));
+    };
+    calc();
+    window.addEventListener('resize', calc);
+    return () => window.removeEventListener('resize', calc);
+  }, [doc, editing]);
+  return h;
+}
+
+function Demo() {
+  const lang = useLang();
+  const items = useMemo(() => buildItems(), [lang]);
+  const docs = useRef(new Map<string, BoardDoc>());
+  const viewRef = useRef<BoardView | null>(null);
+  const [tab, setTab] = useState<'ex' | 'tac'>('tac');
+  const [cat, setCat] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [currentKey, setCurrentKey] = useState('salida-433');
+  const [editing, setEditing] = useState(false);
+  const [, setTick] = useState(0);
+
+  const current = items.find((i) => i.key === currentKey) ?? items[0];
+  const getDoc = (it: Item) => {
+    if (!docs.current.has(it.key)) docs.current.set(it.key, it.make());
+    return docs.current.get(it.key)!;
+  };
+  const doc = viewRef.current?.doc ?? getDoc(current);
+  const boardH = useBoardHeight(doc, editing);
+
+  // Al cambiar de idioma se rehacen los diagramas (nombres y textos traducidos).
+  const firstLang = useRef(lang);
+  useEffect(() => {
+    if (lang === firstLang.current) return;
+    firstLang.current = lang;
+    docs.current.clear();
+    viewRef.current?.setDoc(getDoc(current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  const select = (it: Item) => {
+    setCurrentKey(it.key);
+    const v = viewRef.current;
+    if (!v) return;
+    v.setDoc(getDoc(it));
+    if (!editing && v.doc.frames.length > 1) setTimeout(() => v.play(), 350);
+    if (window.innerWidth < 1180) document.querySelector('.stage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const startBlank = () => {
+    docs.current.delete(BLANK);
+    setCurrentKey(BLANK);
+    const blank = items.find((i) => i.key === BLANK)!;
+    viewRef.current?.setDoc(getDoc(blank));
+    setEditing(true);
+    if (window.innerWidth < 1180) document.querySelector('.stage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const reset = () => {
+    docs.current.delete(current.key);
+    viewRef.current?.setDoc(getDoc(current));
+  };
+
+  const allCats = useMemo(() => [...new Set(items.filter((i) => i.kind === 'ex').flatMap((i) => i.cats))], [items]);
+  const q = query.trim().toLowerCase();
+  const list = items.filter((i) => i.kind === tab && (tab === 'tac' || !cat || i.cats.includes(cat)) && (!q || i.search.includes(q)));
+  const frames = doc.frames.length;
+
+  return (
+    <>
+      <header className="top">
+        <div className="brand">
+          <svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true">
+            <rect width="64" height="64" rx="14" fill="#facc15" />
+            <rect x="9" y="14" width="46" height="36" rx="3" fill="none" stroke="#0f3d22" strokeWidth="3" />
+            <line x1="32" y1="14" x2="32" y2="50" stroke="#0f3d22" strokeWidth="3" />
+            <circle cx="32" cy="32" r="6" fill="none" stroke="#0f3d22" strokeWidth="3" />
+          </svg>
+          <div>
+            <h1>{t('Pizarra táctica')}</h1>
+            <p>{t('Mister Pizarra · demostración del visor y editor de ejercicios y jugadas')}</p>
+          </div>
+        </div>
+        <div className="mode" role="radiogroup" aria-label={t('Idioma')}>
+          {LANGS.map((l) => (
+            <button key={l.value} role="radio" aria-checked={lang === l.value} className={lang === l.value ? 'on' : ''} onClick={() => setLang(l.value as Lang)} title={l.label}>
+              {l.short}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="wrap">
+        <section className="stage" aria-label={t('Pizarra')}>
+          <div className="stage-head">
+            <div className="grow">
+              <h2>{current.name}</h2>
+              <div className="meta">
+                {[...current.cats, frames > 1 ? tn(frames, 'Animación · {n} momento', 'Animación · {n} momentos') : t('Diagrama estático')].map((x) => (
+                  <span key={x} className="tag">
+                    {x}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="stage-actions">
+              {current.kind !== 'blank' && (
+                <button className="btn" onClick={startBlank}>
+                  <span aria-hidden="true">+</span> {t('Pizarra en blanco')}
+                </button>
+              )}
+              <button className="btn ghost" onClick={reset} title={current.kind === 'blank' ? t('Vaciar la pizarra') : t('Volver al diagrama original')}>
+                {current.kind === 'blank' ? t('Vaciar') : t('Restablecer')}
+              </button>
+            </div>
+          </div>
+          <div className="demo-studio" style={boardH ? ({ '--board-h': `${boardH}px` } as React.CSSProperties) : undefined}>
+            <BoardStudio
+              initial={doc}
+              editing={editing}
+              onEditingChange={(e) => {
+                setEditing(e);
+                setTick((x) => x + 1);
+              }}
+              onCommit={(d) => {
+                docs.current.set(current.key, d);
+                setTick((x) => x + 1);
+              }}
+              viewRef={viewRef}
+              level="intermediate"
+              touchScroll
+            />
+          </div>
+        </section>
+
+        <aside className="lib" aria-label={t('Biblioteca')}>
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'ex'} className={tab === 'ex' ? 'on' : ''} onClick={() => setTab('ex')}>
+              {t('Ejercicios')} <b>{items.filter((i) => i.kind === 'ex').length}</b>
+            </button>
+            <button role="tab" aria-selected={tab === 'tac'} className={tab === 'tac' ? 'on' : ''} onClick={() => setTab('tac')}>
+              {t('Tácticas')} <b>{items.filter((i) => i.kind === 'tac').length}</b>
+            </button>
+          </div>
+          <label className="search">
+            <span className="sr">{t('Buscar')}</span>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Buscar ejercicio, material, objetivo…')} autoComplete="off" />
+          </label>
+          {tab === 'ex' && (
+            <div className="cats">
+              <button className={!cat ? 'on' : ''} onClick={() => setCat(null)}>
+                {t('Todas')}
+              </button>
+              {allCats.map((c) => (
+                <button key={c} className={c === cat ? 'on' : ''} onClick={() => setCat(c)}>
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
+          <ul className="list">
+            {list.length ? (
+              list.map((i) => (
+                <li key={i.key}>
+                  <button className={'item' + (i.key === current.key ? ' on' : '')} aria-current={i.key === current.key} onClick={() => select(i)}>
+                    <span className="th" dangerouslySetInnerHTML={{ __html: i.thumb }} />
+                    <span>
+                      <strong>{i.name}</strong>
+                      <small>{i.cats.join(' · ')}</small>
+                    </span>
+                  </button>
+                </li>
+              ))
+            ) : (
+              <li className="empty">{t('No hay resultados con ese filtro.')}</li>
+            )}
+          </ul>
+        </aside>
+
+        <aside className="info" aria-label={t('Ficha')}>
+          <h3>{current.name}</h3>
+          <div className="facts">
+            {current.facts.map(([k, val]) => (
+              <div key={k} className="fact">
+                <span>{k}</span>
+                <b>{val}</b>
+              </div>
+            ))}
+          </div>
+          {current.sections.map(([title, body]) =>
+            body ? (
+              <div key={title} className="sec">
+                <h4>{title}</h4>
+                {Array.isArray(body) ? (
+                  <ul>
+                    {body.map((b) => (
+                      <li key={b}>{b}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>{body}</p>
+                )}
+              </div>
+            ) : null,
+          )}
+          <details className="howto" open>
+            <summary>{t('Cómo se usa la pizarra')}</summary>
+            <ul>
+              <li>
+                <b>{t('Ver:')}</b> {t('elige un ejercicio o una táctica y pulsa reproducir.')}
+              </li>
+              <li>
+                <b>{t('Ampliar y mover el campo:')}</b> {t('con dos dedos (pellizca para ampliar). Un solo dedo no mueve el campo. Con ratón: Ctrl + rueda.')}
+              </li>
+              <li>
+                <b>{t('Desde cero:')}</b> {t('pulsa «+ Pizarra en blanco» y añade jugadores, balón y material.')}
+              </li>
+              <li>
+                <b>{t('Editar:')}</b> {t('pulsa «Editar». Arrastra fichas desde la barra de abajo al campo; para moverlas, púlsalas y arrástralas.')}
+              </li>
+              <li>
+                <b>{t('Flechas:')}</b> {t('elige Pase, Conducción o Carrera y arrastra sobre el campo desde el jugador.')}
+              </li>
+              <li>
+                <b>{t('Animar:')}</b> {t('elige «Con movimiento», mueve las fichas en cada momento y pulsa reproducir.')}
+              </li>
+            </ul>
+          </details>
+        </aside>
+      </div>
+      <footer className="foot">{t('Ejercicios y jugadas de ejemplo de la biblioteca inicial de la app; todo es editable. Los cambios de esta demostración no se guardan.')}</footer>
+    </>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Demo />
+  </StrictMode>,
+);

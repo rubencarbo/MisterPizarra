@@ -13,7 +13,8 @@ function setup() {
   const a = makePlayer(doc, { x: 30, y: 30 }, 'A');
   doc = { ...doc, objects: [a] };
   const b = makePlayer(doc, { x: 60, y: 40 }, 'B');
-  const ball = makeBall({ x: 31, y: 31 });
+  // El balón, a unos pasos del jugador A (con las fichas actuales no se solapan).
+  const ball = makeBall({ x: 32.5, y: 32.5 });
   doc = { ...doc, objects: [a, b, ball] };
   return { doc, a, b, ball };
 }

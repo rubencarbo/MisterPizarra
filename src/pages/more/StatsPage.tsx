@@ -7,6 +7,7 @@ import { usePlayers, useSeasonEvents } from '../../state/data';
 import { useTeam } from '../../state/team';
 import { Empty, PageHeader } from '../../ui/ui';
 import { isCancelled, playerName } from '../common';
+import { t } from '../../i18n';
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -67,34 +68,34 @@ export function StatsPage() {
     };
   }, [events, attendance, callups, today]);
 
-  if (!settings.modules.stats) return <Empty icon="stats" title="El módulo de estadísticas está desactivado" />;
+  if (!settings.modules.stats) return <Empty icon="stats" title={t('El módulo de estadísticas está desactivado')} />;
   if (!data) return null;
 
   return (
     <div className="stack">
-      <PageHeader back={() => nav('/mas')} title="Estadísticas" subtitle="Hasta hoy, en la temporada activa" />
+      <PageHeader back={() => nav('/mas')} title={t('Estadísticas')} subtitle={t('Hasta hoy, en la temporada activa')} />
       <div className="stat-grid">
-        <Stat label="Entrenamientos" value={data.trainings} hint={`${data.trainingsCancelled} cancelados`} />
-        <Stat label="Partidos" value={data.matches} hint={`${data.finished} con resultado`} />
-        <Stat label="Victorias · empates · derrotas" value={`${data.w} · ${data.d} · ${data.l}`} />
-        <Stat label="Goles a favor · en contra" value={`${data.gf} · ${data.ga}`} />
+        <Stat label={t('Entrenamientos')} value={data.trainings} hint={t('{n} cancelados', { n: data.trainingsCancelled })} />
+        <Stat label={t('Partidos')} value={data.matches} hint={t('{finished} con resultado', { finished: data.finished })} />
+        <Stat label={t('Victorias · empates · derrotas')} value={`${data.w} · ${data.d} · ${data.l}`} />
+        <Stat label={t('Goles a favor · en contra')} value={`${data.gf} · ${data.ga}`} />
       </div>
 
       {can('viewPlayers') && players && (
         <>
           <div className="section-title">
-            <h2>Seguimiento por jugador</h2>
+            <h2>{t('Seguimiento por jugador')}</h2>
           </div>
-          <p className="muted small">Ordenado por dorsal. La asistencia se calcula sobre los entrenamientos en los que se pasó lista.</p>
+          <p className="muted small">{t('Ordenado por dorsal. La asistencia se calcula sobre los entrenamientos en los que se pasó lista.')}</p>
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Jugador</th>
-                  <th className="num">Asistencia</th>
-                  <th className="num">Retrasos</th>
-                  <th className="num">Convocatorias</th>
-                  <th className="num">Partidos jugados</th>
+                  <th>{t('Jugador')}</th>
+                  <th className="num">{t('Asistencia')}</th>
+                  <th className="num">{t('Retrasos')}</th>
+                  <th className="num">{t('Convocatorias')}</th>
+                  <th className="num">{t('Partidos jugados')}</th>
                 </tr>
               </thead>
               <tbody>

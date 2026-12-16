@@ -8,7 +8,8 @@
  */
 import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
 import { isPlaced } from './model';
-import { fitCamera, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, tokenRadius } from './geometry';
+import { t } from '../i18n';
+import { fitCamera, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, tokenRadius, viewRect, viewUnit } from './geometry';
 import { buildScene, type SceneItem } from './scene';
 import { drawScene } from './render-canvas';
 import { hitTest, itemsInRect, orientedBounds } from './hit';
@@ -22,6 +23,7 @@ import {
   expandGroups,
   getObj,
   insertFrame,
+  keepOnlyFrame,
   moveFrom,
   removeFrame,
   updateObject,
@@ -41,6 +43,16 @@ export type Tool =
   | `line:${LineKind}`
   | 'zone:rect'
   | 'zone:ellipse';
+
+/** Objetos que la paleta coloca de un toque o arrastrándolos al campo. */
+export type PlaceKind = 'ball' | 'text' | `player:${TeamSide}` | `gk:${TeamSide}` | `eq:${EquipmentKind}` | 'zone:rect' | 'zone:ellipse';
+
+export interface ScreenRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 export interface DrawStyle {
   color: string;
@@ -74,7 +86,21 @@ export interface BoardViewOptions {
   /** Doble toque sobre un objeto con texto (jugador o texto). */
   onEditRequest?: (id: string) => void;
   loop?: boolean;
+  /**
+   * Herramientas de dibujo de un solo uso: tras dibujar una línea, zona o
+   * trazo se vuelve a «mover». Por defecto, sí.
+   */
+  stickyTools?: boolean;
+  /**
+   * Con un dedo, en modo ver, se desplaza la página (la pizarra no se mueve).
+   * Útil cuando la pizarra está dentro de una página con scroll.
+   */
+  touchScroll?: boolean;
 }
+
+/** Radio mínimo de una ficha en pantalla (px CSS) para que se vea y se pueda tocar. */
+const MIN_TOKEN_PX = { coarse: 13, fine: 10 };
+const coarsePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 const MAX_HISTORY = 200;
 let clipboard: BoardObject[] = [];
@@ -92,6 +118,7 @@ export class BoardView {
   private op: Op | null = null;
   private opBase: BoardDoc | null = null;
   private lastTap = { t: 0, id: '' as string | null };
+  private selBefore: string[] = [];
   private scene: SceneItem[] = [];
   private cam!: Camera;
   private playStart = 0;
@@ -124,10 +151,11 @@ export class BoardView {
     this.loop = !!opts.loop;
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'board-canvas';
-    this.canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;outline:none';
+    this.canvas.style.cssText = 'display:block;width:100%;height:100%;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:none';
+    this.updateTouchAction();
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute('role', 'img');
-    this.canvas.setAttribute('aria-label', 'Pizarra: ' + doc.name);
+    this.canvas.setAttribute('aria-label', t('Pizarra: {name}', { name: doc.name }));
     container.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d')!;
     this.ro = new ResizeObserver(() => this.resize());
@@ -189,7 +217,7 @@ export class BoardView {
     if (resetHistory) this.frameIndex = 0;
     this.time = frameTime(doc.frames, this.frameIndex);
     this.selection = this.selection.filter((id) => doc.objects.some((o) => o.id === id));
-    this.canvas.setAttribute('aria-label', 'Pizarra: ' + doc.name);
+    this.canvas.setAttribute('aria-label', t('Pizarra: {name}', { name: doc.name }));
     this.invalidate();
     this.emit();
   }
@@ -200,6 +228,7 @@ export class BoardView {
       this.selection = [];
       this.tool = 'select';
     }
+    this.updateTouchAction();
     this.invalidate();
     this.emit();
   }
@@ -312,6 +341,14 @@ export class BoardView {
     this.setFrame(r.index);
   }
 
+  /** Deja una sola imagen (la del momento actual) y quita la animación. */
+  makeStatic() {
+    if (this.doc.frames.length <= 1) return;
+    const index = this.frameIndex;
+    this.mutate((d) => keepOnlyFrame(d, index));
+    this.setFrame(0);
+  }
+
   deleteFrame(index = this.frameIndex) {
     if (this.doc.frames.length <= 1) return;
     this.mutate((d) => removeFrame(d, index));
@@ -417,6 +454,106 @@ export class BoardView {
     this.emit();
   }
 
+  /** Hay un gesto u operación en curso (arrastre, dibujo, pellizco…). */
+  get busy(): boolean {
+    return this.op !== null;
+  }
+
+  /** Punto del mundo bajo unas coordenadas de pantalla, o null si caen fuera de la pizarra. */
+  clientToWorld(clientX: number, clientY: number): Pt | null {
+    const r = this.canvas.getBoundingClientRect();
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+    if (x < 0 || y < 0 || x > r.width || y > r.height) return null;
+    return this.world({ x, y });
+  }
+
+  /** Rectángulo en pantalla (px CSS, relativo a la pizarra) que ocupa la selección. */
+  selectionRect(): ScreenRect | null {
+    if (!this.selection.length) return null;
+    this.ensureScene();
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const id of this.selection) {
+      const it = this.scene.find((s) => s.id === id);
+      if (!it) continue;
+      const b = orientedBounds(it, this.cam.rot);
+      if (!b) continue;
+      for (const p of [toScreen(this.cam, { x: b.x, y: b.y }), toScreen(this.cam, { x: b.x + b.w, y: b.y + b.h })]) {
+        x0 = Math.min(x0, p.x);
+        y0 = Math.min(y0, p.y);
+        x1 = Math.max(x1, p.x);
+        y1 = Math.max(y1, p.y);
+      }
+    }
+    if (!isFinite(x0)) return null;
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  /** Centro de la parte visible del campo. */
+  visibleCenter(): Pt {
+    const c = this.world({ x: this.width / 2, y: this.height / 2 });
+    const r = viewRect(this.doc.pitch);
+    return { x: Math.min(r.x + r.w - 2, Math.max(r.x + 2, c.x)), y: Math.min(r.y + r.h - 2, Math.max(r.y + 2, c.y)) };
+  }
+
+  /**
+   * Añade un objeto de la paleta en un punto (o en el centro visible, sin
+   * taparse con otro) y lo deja seleccionado. Devuelve su id.
+   */
+  addAt(kind: PlaceKind, at?: Pt): string {
+    this.pause();
+    let p = this.snap(at ?? this.freeSpot(this.visibleCenter()));
+    let obj: BoardObject;
+    if (kind === 'ball') obj = makeBall(p);
+    else if (kind === 'text') obj = makeText(p);
+    else if (kind.startsWith('player:')) obj = makePlayer(this.doc, p, kind.slice(7) as TeamSide);
+    else if (kind.startsWith('gk:')) obj = makePlayer(this.doc, p, kind.slice(3) as TeamSide, true);
+    else if (kind.startsWith('eq:')) obj = makeEquipment(kind.slice(3) as EquipmentKind, p);
+    else {
+      const u = viewUnit(this.doc.pitch);
+      const half = { x: 9 * u, y: 6.5 * u };
+      p = at ?? this.visibleCenter();
+      obj = makeZone(kind === 'zone:rect' ? 'rect' : 'ellipse', { x: p.x - half.x, y: p.y - half.y }, { x: p.x + half.x, y: p.y + half.y }, this.style.color);
+    }
+    if (this.frameIndex > 0) obj = { ...obj, frames: this.doc.frames.slice(this.frameIndex).map((f) => f.id) };
+    const o = obj;
+    this.mutate((d) => addObjects(d, [o]));
+    this.tool = 'select';
+    this.select([o.id]);
+    if (o.type === 'text') this.opts.onEditRequest?.(o.id);
+    return o.id;
+  }
+
+  /** Busca un hueco libre cerca de un punto para no apilar objetos nuevos. */
+  private freeSpot(c: Pt): Pt {
+    const r = this.shownTokenRadius() * 2.3;
+    const st = this.state;
+    const taken = (p: Pt) =>
+      this.doc.objects.some((o) => {
+        if (!isPlaced(o)) return false;
+        const at = this.placedPos(o, st);
+        return Math.hypot(at.x - p.x, at.y - p.y) < r;
+      });
+    if (!taken(c)) return c;
+    for (let ring = 1; ring < 6; ring++) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const p = { x: c.x + Math.cos(a) * r * ring, y: c.y + Math.sin(a) * r * ring };
+        if (!taken(p)) return p;
+      }
+    }
+    return c;
+  }
+
+  private updateTouchAction() {
+    // Un dedo nunca desplaza la pizarra. En modo ver, si se pide, el dedo
+    // desplaza la página que la contiene (scroll vertical normal).
+    this.canvas.style.touchAction = !this.editable && this.opts.touchScroll ? 'pan-y' : 'none';
+  }
+
   private resize() {
     const r = this.container.getBoundingClientRect();
     this.width = Math.max(1, r.width);
@@ -448,18 +585,39 @@ export class BoardView {
     return null;
   }
 
-  draw() {
-    const ctx = this.ctx;
+  private sceneKey: unknown[] = [];
+
+  /**
+   * Garantiza que la escena (y la cámara) corresponden al estado actual, sin
+   * esperar al siguiente fotograma: lo necesitan las consultas de posición.
+   */
+  private ensureScene() {
+    const key = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op];
+    if (key.length === this.sceneKey.length && key.every((k, i) => k === this.sceneKey[i])) return;
+    this.buildScene();
+  }
+
+  private buildScene() {
     this.cam = fitCamera(this.doc.pitch, this.width, this.height, this.zoom, this.pan);
     const draft = this.draftObject();
-    const doc = draft ? { ...this.doc, objects: [...this.doc.objects, draft] } : this.doc;
+    let doc = draft ? { ...this.doc, objects: [...this.doc.objects, draft] } : this.doc;
+    // En pantallas pequeñas las fichas no bajan de un tamaño legible y fácil
+    // de tocar (solo en pantalla: la exportación usa el tamaño real).
+    const minPx = coarsePointer() ? MIN_TOKEN_PX.coarse : MIN_TOKEN_PX.fine;
+    const px = tokenRadius(doc.pitch) * this.cam.s;
+    if (px > 0 && px < minPx) doc = { ...doc, pitch: { ...doc.pitch, tokenScale: (doc.pitch.tokenScale || 1) * (minPx / px) } };
     this.scene = buildScene(doc, {
       state: this.state,
       grid: this.editable && this.doc.pitch.grid,
       trails: this.trails,
       ghosts: this.editable && this.ghosts && !this.playing,
     });
-    drawScene(ctx, this.scene, this.cam, this.width, this.height, this.dpr);
+    this.sceneKey = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op];
+  }
+
+  draw() {
+    this.buildScene();
+    drawScene(this.ctx, this.scene, this.cam, this.width, this.height, this.dpr);
     if (this.editable && !this.playing) this.drawOverlay();
   }
 
@@ -490,7 +648,7 @@ export class BoardView {
         ctx.setLineDash([]);
         ctx.fillStyle = '#94a3b8';
         ctx.font = '600 11px system-ui, sans-serif';
-        ctx.fillText('bloqueado', x, y - 4);
+        ctx.fillText(t('bloqueado'), x, y - 4);
       }
     }
     ctx.setLineDash([]);
@@ -607,12 +765,14 @@ export class BoardView {
   private onDown = (e: PointerEvent) => {
     this.canvas.focus({ preventScroll: true });
     const sp = this.local(e);
+    if (this.pointers.size === 0) this.selBefore = this.selection;
     this.pointers.set(e.pointerId, sp);
     this.canvas.setPointerCapture(e.pointerId);
 
-    // Segundo dedo: gesto de pellizco (cancela la operación en curso).
+    // Segundo dedo: desplazar y ampliar (cancela lo que hiciera el primero).
     if (this.pointers.size === 2) {
       if (this.opBase) this.doc = this.opBase;
+      this.selection = this.selBefore;
       const [a, b] = [...this.pointers.values()];
       this.op = { k: 'pinch', d0: Math.max(10, dist(a, b)), mid0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, zoom0: this.zoom, pan0: { ...this.pan } };
       this.opBase = null;
@@ -622,12 +782,18 @@ export class BoardView {
     if (this.pointers.size > 2) return;
 
     const wp = this.world(sp);
-    const panGesture = e.button === 1 || e.button === 2 || this.tool === 'pan' || !this.editable || this.playing;
+    // Un dedo nunca mueve el campo: se desplaza y amplía con dos dedos. Con
+    // ratón: botón central o derecho, o arrastrar en modo ver si hay zoom.
+    const mouse = e.pointerType === 'mouse';
+    const panGesture =
+      (mouse && (e.button === 1 || e.button === 2)) ||
+      this.tool === 'pan' ||
+      (mouse && (!this.editable || this.playing) && this.zoom > 1.01);
     if (panGesture) {
-      const tapId = !this.editable ? null : undefined;
-      this.op = { k: 'pan', startScreen: sp, startPan: { ...this.pan }, moved: false, tapId };
+      this.op = { k: 'pan', startScreen: sp, startPan: { ...this.pan }, moved: false, tapId: undefined };
       return;
     }
+    if (!this.editable || this.playing) return;
 
     const t = this.tool;
     this.opBase = this.doc;
@@ -656,13 +822,10 @@ export class BoardView {
         this.invalidate();
         return;
       }
-      if (e.pointerType === 'touch') {
-        this.op = { k: 'pan', startScreen: sp, startPan: { ...this.pan }, moved: false, tapId: null };
-      } else {
-        this.op = { k: 'marquee', start: wp, cur: wp, baseSel: e.shiftKey ? this.selection : [] };
-        if (!e.shiftKey) this.selection = [];
-        this.emit();
-      }
+      // Arrastrar sobre el campo vacío selecciona por área; un toque deselecciona.
+      this.op = { k: 'marquee', start: wp, cur: wp, baseSel: e.shiftKey ? this.selection : [] };
+      if (!e.shiftKey) this.selection = [];
+      this.emit();
       return;
     }
     if (t === 'erase') {
@@ -867,6 +1030,11 @@ export class BoardView {
         if (!op.moved && op.tapId === null && this.editable) this.selection = [];
         break;
     }
+    // Herramientas de un solo uso: tras dibujar se vuelve a «mover».
+    if (!this.opts.stickyTools && (op.k === 'line' || op.k === 'zone' || op.k === 'draw')) {
+      this.tool = 'select';
+      this.updateCursor();
+    }
     if (committed && base) {
       this.pushHistory(base);
       this.afterChange();
@@ -879,7 +1047,10 @@ export class BoardView {
   private onUp = (e: PointerEvent) => {
     this.pointers.delete(e.pointerId);
     if (this.op?.k === 'pinch') {
-      if (this.pointers.size === 0) this.op = null;
+      if (this.pointers.size === 0) {
+        this.op = null;
+        this.emit();
+      }
       return;
     }
     if (this.pointers.size === 0) this.finishOp();
@@ -891,17 +1062,15 @@ export class BoardView {
     this.op = null;
     this.opBase = null;
     this.invalidate();
+    this.emit();
   };
 
   private onWheel = (e: WheelEvent) => {
+    // La rueda sola deja hacer scroll a la página: el campo no se mueve.
+    // Ctrl + rueda (o pellizco en el trackpad, que llega con ctrlKey) amplía.
+    if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    const sp = this.local(e);
-    if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-      this.zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), sp);
-    } else {
-      this.pan = { x: this.pan.x - e.deltaX, y: this.pan.y - e.deltaY };
-      this.invalidate();
-    }
+    this.zoomBy(Math.exp(-e.deltaY * 0.01), this.local(e));
   };
 
   private updateCursor() {
@@ -945,9 +1114,17 @@ export class BoardView {
     return false;
   }
 
+  /** Radio de ficha tal como se ve (en metros), con el mínimo de pantalla aplicado. */
+  private shownTokenRadius(): number {
+    const r = tokenRadius(this.doc.pitch);
+    const s = this.cam?.s;
+    if (!s) return r;
+    return Math.max(r, (coarsePointer() ? MIN_TOKEN_PX.coarse : MIN_TOKEN_PX.fine) / s);
+  }
+
   /** Radio de ficha actual en píxeles (útil para la interfaz). */
   tokenPx(): number {
-    return tokenRadius(this.doc.pitch) * (this.cam?.s ?? 1);
+    return this.shownTokenRadius() * (this.cam?.s ?? 1);
   }
 
   /** Renderiza a un lienzo externo (exportación) en un instante dado. */

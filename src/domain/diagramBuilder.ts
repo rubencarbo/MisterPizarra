@@ -5,6 +5,7 @@
 import type { BoardDoc, EquipmentKind, LineKind, PitchViewKind, PlacedObject, TeamSide, Anchor } from '../board/model';
 import { newBoard, makePlayer, makeBall, makeEquipment, makeLine, makeZone, makeText } from '../board/factory';
 import { insertFrame, withPosition } from '../board/ops';
+import { t as tr } from '../i18n';
 
 type P = [number, number];
 type Ref = string | P;
@@ -15,7 +16,7 @@ export class DiagramBuilder {
   private frame = 0;
 
   constructor(teamId: string, name: string, view: PitchViewKind = 'free', free: { w: number; h: number } = { w: 30, h: 20 }) {
-    this.doc = newBoard(teamId, 'exercise', name);
+    this.doc = newBoard(teamId, 'exercise', tr(name));
     this.doc.pitch = { ...this.doc.pitch, view, freeSize: free, markings: true };
   }
 
@@ -91,7 +92,7 @@ export class DiagramBuilder {
   }
 
   text(x: number, y: number, t: string) {
-    this.add(makeText({ x, y }, t));
+    this.add(makeText({ x, y }, tr(t)));
     return this;
   }
 

@@ -10,6 +10,7 @@ import { useTeam } from '../../state/team';
 import { Icon } from '../../ui/Icon';
 import { Empty, Field, Modal, PageHeader, Tabs, Toggle, useUI } from '../../ui/ui';
 import { Avatar, playerName } from '../common';
+import { t, tData } from '../../i18n';
 
 type Tab = 'plantilla' | 'staff';
 
@@ -19,13 +20,13 @@ export function TeamPage() {
   const tab: Tab = params.get('tab') === 'staff' ? 'staff' : 'plantilla';
   return (
     <div>
-      <PageHeader title="Equipo" subtitle={`${team.name}${team.clubName ? ' · ' + team.clubName : ''} · ${team.category}`} />
+      <PageHeader title={t('Equipo')} subtitle={`${team.name}${team.clubName ? ' · ' + team.clubName : ''} · ${team.category}`} />
       <Tabs<Tab>
         value={tab}
         onChange={(t) => setParams(t === 'plantilla' ? {} : { tab: t }, { replace: true })}
         tabs={[
-          { value: 'plantilla', label: 'Plantilla' },
-          { value: 'staff', label: 'Cuerpo técnico' },
+          { value: 'plantilla', label: t('Plantilla') },
+          { value: 'staff', label: t('Cuerpo técnico') },
         ]}
       />
       {tab === 'plantilla' ? <Roster /> : <StaffTab />}
@@ -46,7 +47,7 @@ function Roster() {
   const nav = useNavigate();
   const [showInactive, setShowInactive] = useState(false);
   const [adding, setAdding] = useState(false);
-  if (!can('viewPlayers')) return <Empty icon="lock" title="No tienes permiso para ver los datos de los jugadores" />;
+  if (!can('viewPlayers')) return <Empty icon="lock" title={t('No tienes permiso para ver los datos de los jugadores')} />;
   if (!players) return null;
   const list = players.filter((p) => p.active || showInactive);
   const groups = (['gk', 'def', 'mid', 'att', 'none'] as const)
@@ -58,31 +59,28 @@ function Roster() {
     <div className="stack">
       <div className="row wrap between">
         <span className="muted">
-          {players.filter((p) => p.active).length} jugadores en la plantilla
-          {inactive > 0 && ` · ${inactive} de baja`}
+          {players.filter((p) => p.active).length} {t('jugadores en la plantilla')}{inactive > 0 && t(' · {inactive} de baja', { inactive })}
         </span>
         <div className="row">
           {inactive > 0 && (
             <button className="btn ghost sm" onClick={() => setShowInactive(!showInactive)}>
-              {showInactive ? 'Ocultar bajas' : 'Ver bajas'}
+              {showInactive ? t('Ocultar bajas') : t('Ver bajas')}
             </button>
           )}
           {can('editPlayers') && (
             <button className="btn primary" onClick={() => setAdding(true)}>
-              <Icon name="plus" /> Añadir jugador
-            </button>
+              <Icon name="plus" /> {t('Añadir jugador')}</button>
           )}
         </div>
       </div>
       {!players.length && (
-        <Empty icon="users" title="Aún no hay jugadores">
-          Añade la plantilla para usar asistencia, convocatorias y estadísticas.
-        </Empty>
+        <Empty icon="users" title={t('Aún no hay jugadores')}>
+          {t('Añade la plantilla para usar asistencia, convocatorias y estadísticas.')}</Empty>
       )}
       {groups.map((g) => (
         <section key={g.line}>
           <div className="section-title">
-            <h2>{g.line === 'none' ? 'Sin posición' : LINE_LABELS[g.line]}</h2>
+            <h2>{g.line === 'none' ? t('Sin posición') : LINE_LABELS[g.line]}</h2>
           </div>
           <div className="list">
             {g.items.map((p) => {
@@ -97,11 +95,11 @@ function Roster() {
                   <Avatar p={p} />
                   <span className="num-badge">{p.number ?? '–'}</span>
                   <div className="grow" style={{ minWidth: 0 }}>
-                    <div className="title">{playerName(p) || 'Sin nombre'}</div>
+                    <div className="title">{playerName(p) || t('Sin nombre')}</div>
                     <div className="sub">
-                      {pos || 'Posición sin definir'}
+                      {pos || t('Posición sin definir')}
                       {roles && ` · ${roles}`}
-                      {!p.active && ' · De baja'}
+                      {!p.active && t(' · De baja')}
                     </div>
                   </div>
                   <Icon name="right" />
@@ -134,11 +132,11 @@ function QuickAddPlayer({ teamId, numbers, onClose, onAdded }: { teamId: string;
 
   const add = async (open: boolean) => {
     if (!first.trim()) {
-      ui.toast('Escribe al menos el nombre');
+      ui.toast(t('Escribe al menos el nombre'));
       return;
     }
     const n = num === '' ? undefined : Number(num);
-    if (n !== undefined && numbers.has(n) && !(await ui.confirm({ title: `El dorsal ${n} ya está asignado`, message: '¿Quieres usarlo igualmente?', confirmLabel: 'Usarlo' })))
+    if (n !== undefined && numbers.has(n) && !(await ui.confirm({ title: t('El dorsal {n} ya está asignado', { n }), message: t('¿Quieres usarlo igualmente?'), confirmLabel: t('Usarlo') })))
       return;
     const p = newPlayer(teamId, { firstName: first.trim(), lastName: last.trim(), number: n });
     await put('players', p);
@@ -155,15 +153,13 @@ function QuickAddPlayer({ teamId, numbers, onClose, onAdded }: { teamId: string;
     <Modal
       open
       onClose={onClose}
-      title="Añadir jugador"
+      title={t('Añadir jugador')}
       footer={
         <>
           <button className="btn ghost" onClick={() => add(true)}>
-            Guardar y abrir ficha
-          </button>
+            {t('Guardar y abrir ficha')}</button>
           <button className="btn primary" onClick={() => add(false)}>
-            <Icon name="plus" /> Guardar y añadir otro
-          </button>
+            <Icon name="plus" /> {t('Guardar y añadir otro')}</button>
         </>
       }
     >
@@ -174,18 +170,18 @@ function QuickAddPlayer({ teamId, numbers, onClose, onAdded }: { teamId: string;
           void add(false);
         }}
       >
-        <Field label="Nombre *">
+        <Field label={t('Nombre *')}>
           <input className="input" value={first} onChange={(e) => setFirst(e.target.value)} autoFocus />
         </Field>
-        <Field label="Apellidos">
+        <Field label={t('Apellidos')}>
           <input className="input" value={last} onChange={(e) => setLast(e.target.value)} />
         </Field>
-        <Field label="Dorsal">
+        <Field label={t('Dorsal')}>
           <input className="input" type="number" inputMode="numeric" min={0} max={99} value={num} onChange={(e) => setNum(e.target.value)} />
         </Field>
         <button type="submit" hidden />
       </form>
-      {count > 0 && <p className="muted small">{count} añadidos. Completa posición, fecha de nacimiento y foto desde su ficha.</p>}
+      {count > 0 && <p className="muted small">{count} {t('añadidos. Completa posición, fecha de nacimiento y foto desde su ficha.')}</p>}
     </Modal>
   );
 }
@@ -205,27 +201,26 @@ function StaffTab() {
   const accountOf = (s: StaffMember) => members.find(([, m]) => m.staffId === s.id);
 
   const create = () =>
-    setEditing({ id: uid(), teamId: team.id, name: '', role: 'Segundo entrenador', permissions: permissionsFor('Segundo entrenador'), createdAt: Date.now() });
+    setEditing({ id: uid(), teamId: team.id, name: '', role: t('Segundo entrenador'), permissions: permissionsFor(t('Segundo entrenador')), createdAt: Date.now() });
 
   const revokeAccess = async (memberUid: string, name: string) => {
-    if (!(await ui.confirm({ title: `¿Quitar el acceso de ${name}?`, message: 'Dejará de ver los datos del equipo. Su ficha se conserva.', confirmLabel: 'Quitar acceso', danger: true })))
+    if (!(await ui.confirm({ title: t('¿Quitar el acceso de {name}?', { name }), message: t('Dejará de ver los datos del equipo. Su ficha se conserva.'), confirmLabel: t('Quitar acceso'), danger: true })))
       return;
     try {
       await removeMember(team, memberUid);
-      ui.toast('Acceso retirado');
+      ui.toast(t('Acceso retirado'));
     } catch {
-      ui.toast('No se pudo retirar el acceso');
+      ui.toast(t('No se pudo retirar el acceso'));
     }
   };
 
   return (
     <div className="stack">
       <div className="row between wrap">
-        <span className="muted">Los permisos dependen de la función de cada persona y se pueden ajustar.</span>
+        <span className="muted">{t('Los permisos dependen de la función de cada persona y se pueden ajustar.')}</span>
         {manage && (
           <button className="btn primary" onClick={create}>
-            <Icon name="plus" /> Añadir miembro
-          </button>
+            <Icon name="plus" /> {t('Añadir miembro')}</button>
         )}
       </div>
       <div className="list">
@@ -236,10 +231,10 @@ function StaffTab() {
               <span className="avatar">{s.name.slice(0, 1).toUpperCase() || '?'}</span>
               <div className="grow" style={{ minWidth: 150 }}>
                 <div className="title">
-                  {s.name} {s.isHeadCoach && <span className="badge green">Principal</span>}
+                  {s.name} {s.isHeadCoach && <span className="badge green">{t('Principal')}</span>}
                 </div>
                 <div className="sub">
-                  {s.role}
+                  {tData(s.role)}
                   {s.email && ` · ${s.email}`}
                   {s.phone && ` · ${s.phone}`}
                 </div>
@@ -247,27 +242,25 @@ function StaffTab() {
                   <div className="sub">
                     {account ? (
                       <>
-                        <Icon name="check" size={14} /> Usa la app{account[0] === team.ownerUid ? ' (propietario)' : ''}
-                        {account[0] === me.uid ? ' · tú' : ''}
+                        <Icon name="check" size={14} /> {t('Usa la app')}{account[0] === team.ownerUid ? t(' (propietario)') : ''}
+                        {account[0] === me.uid ? t(' · tú') : ''}
                       </>
                     ) : (
-                      'Sin acceso a la app'
+                      t('Sin acceso a la app')
                     )}
                   </div>
                 )}
               </div>
               {manage && cloud && !account && (
                 <button className="btn sm" onClick={() => setInviteFor(s)}>
-                  <Icon name="share" /> Invitar
-                </button>
+                  <Icon name="share" /> {t('Invitar')}</button>
               )}
               {manage && cloud && account && account[0] !== team.ownerUid && account[0] !== me.uid && (
                 <button className="btn sm ghost" onClick={() => revokeAccess(account[0], s.name)}>
-                  Quitar acceso
-                </button>
+                  {t('Quitar acceso')}</button>
               )}
               {manage && (
-                <button className="icon-btn" onClick={() => setEditing(s)} aria-label={`Editar ${s.name}`}>
+                <button className="icon-btn" onClick={() => setEditing(s)} aria-label={t('Editar {name}', { name: s.name })}>
                   <Icon name="edit" />
                 </button>
               )}
@@ -292,7 +285,7 @@ function MembersWithoutRecord() {
   return (
     <>
       <div className="section-title">
-        <h2>Otras cuentas con acceso</h2>
+        <h2>{t('Otras cuentas con acceso')}</h2>
       </div>
       <div className="list">
         {loose.map(([u, m]) => (
@@ -301,9 +294,9 @@ function MembersWithoutRecord() {
             <div className="grow">
               <div className="title">{m.name}</div>
               <div className="sub">
-                {m.role}
+                {tData(m.role)}
                 {m.email && ` · ${m.email}`}
-                {u === team.ownerUid && ' · propietario'}
+                {u === team.ownerUid && t(' · propietario')}
               </div>
             </div>
           </div>
@@ -328,7 +321,7 @@ function PendingInvites() {
   return (
     <>
       <div className="section-title">
-        <h2>Invitaciones vigentes</h2>
+        <h2>{t('Invitaciones vigentes')}</h2>
       </div>
       <div className="list">
         {invites.map((i) => (
@@ -336,19 +329,18 @@ function PendingInvites() {
             <span className="mono">{i.code}</span>
             <div className="grow">
               <div className="sub">
-                {i.role} · caduca {formatTimestamp(i.expiresAt)}
+                {tData(i.role)} {t('· caduca')}{' '}{formatTimestamp(i.expiresAt)}
               </div>
             </div>
             <button
               className="btn sm ghost"
               onClick={async () => {
                 await backend().invites!.revoke(i.code);
-                ui.toast('Invitación anulada');
+                ui.toast(t('Invitación anulada'));
                 setTick((t) => t + 1);
               }}
             >
-              Anular
-            </button>
+              {t('Anular')}</button>
           </div>
         ))}
       </div>
@@ -367,21 +359,21 @@ function InviteModal({ staff, onClose }: { staff: StaffMember; onClose: () => vo
       .then(setInvite)
       .catch((e) => {
         console.warn(e);
-        setError('No se pudo crear la invitación. Revisa la conexión.');
+        setError(t('No se pudo crear la invitación. Revisa la conexión.'));
       });
   }, [team, staff]);
 
   const url = `${location.origin}${location.pathname}`;
   const text = invite
-    ? `Te invito a ${team.name} en Mister Pizarra como ${staff.role}.\n1. Entra en ${url}\n2. Inicia sesión\n3. Pulsa «Tengo un código de invitación» y escribe: ${invite.code}`
+    ? t('Te invito a {name} en Mister Pizarra como {role}.\n1. Entra en {url}\n2. Inicia sesión\n3. Pulsa «Tengo un código de invitación» y escribe: {code}', { name: team.name, role: staff.role, url, code: invite.code })
     : '';
 
   const share = async () => {
     try {
-      if (navigator.share) await navigator.share({ title: 'Invitación a Mister Pizarra', text });
+      if (navigator.share) await navigator.share({ title: t('Invitación a Mister Pizarra'), text });
       else {
         await navigator.clipboard.writeText(text);
-        ui.toast('Invitación copiada');
+        ui.toast(t('Invitación copiada'));
       }
     } catch {
       // cancelado
@@ -392,28 +384,25 @@ function InviteModal({ staff, onClose }: { staff: StaffMember; onClose: () => vo
     <Modal
       open
       onClose={onClose}
-      title={`Invitar a ${staff.name}`}
+      title={t('Invitar a {name}', { name: staff.name })}
       footer={
         <>
           <button className="btn ghost" onClick={onClose}>
-            Cerrar
-          </button>
+            {t('Cerrar')}</button>
           <button className="btn primary" onClick={share} disabled={!invite}>
-            <Icon name="share" /> Compartir
-          </button>
+            <Icon name="share" /> {t('Compartir')}</button>
         </>
       }
     >
       <div className="stack">
         {error && <p className="form-error">{error}</p>}
-        {!invite && !error && <p className="muted">Creando invitación…</p>}
+        {!invite && !error && <p className="muted">{t('Creando invitación…')}</p>}
         {invite && (
           <>
             <p>
-              Comparte este código con {staff.name}. Al usarlo entrará como <strong>{staff.role}</strong> con los permisos de su ficha.
-            </p>
+              {t('Comparte este código con')}{' '}{staff.name}{t('. Al usarlo entrará como')}{' '}<strong>{tData(staff.role)}</strong> {t('con los permisos de su ficha.')}</p>
             <div className="invite-code center">{invite.code}</div>
-            <p className="muted small">Caduca en 7 días. Puedes anularlo cuando quieras desde esta pantalla.</p>
+            <p className="muted small">{t('Caduca en 7 días. Puedes anularlo cuando quieras desde esta pantalla.')}</p>
           </>
         )}
       </div>
@@ -430,16 +419,16 @@ function StaffForm({ member, isNew, onClose }: { member: StaffMember; isNew: boo
 
   const save = async () => {
     if (!s.name.trim()) {
-      ui.toast('Escribe el nombre');
+      ui.toast(t('Escribe el nombre'));
       return;
     }
     await saveStaff({ ...s, name: s.name.trim() }, team);
-    ui.toast(isNew ? 'Miembro añadido' : 'Cambios guardados');
+    ui.toast(isNew ? t('Miembro añadido') : t('Cambios guardados'));
     onClose();
   };
 
   const del = async () => {
-    if (!(await ui.confirm({ title: `¿Eliminar a ${s.name}?`, message: 'Se elimina su ficha. Si usa la app, quítale también el acceso.', confirmLabel: 'Eliminar', danger: true })))
+    if (!(await ui.confirm({ title: t('¿Eliminar a {name}?', { name: s.name }), message: t('Se elimina su ficha. Si usa la app, quítale también el acceso.'), confirmLabel: t('Eliminar'), danger: true })))
       return;
     await remove('staff', team.id, s.id);
     onClose();
@@ -449,31 +438,28 @@ function StaffForm({ member, isNew, onClose }: { member: StaffMember; isNew: boo
     <Modal
       open
       onClose={onClose}
-      title={isNew ? 'Nuevo miembro del cuerpo técnico' : s.name}
+      title={isNew ? t('Nuevo miembro del cuerpo técnico') : s.name}
       wide
       footer={
         <>
           {!isNew && !s.isHeadCoach && (
             <button className="btn danger" onClick={del}>
-              <Icon name="trash" /> Eliminar
-            </button>
+              <Icon name="trash" /> {t('Eliminar')}</button>
           )}
           <span className="grow" />
           <button className="btn ghost" onClick={onClose}>
-            Cancelar
-          </button>
+            {t('Cancelar')}</button>
           <button className="btn primary" onClick={save}>
-            <Icon name="check" /> Guardar
-          </button>
+            <Icon name="check" /> {t('Guardar')}</button>
         </>
       }
     >
       <div className="stack">
         <div className="form-grid">
-          <Field label="Nombre *">
+          <Field label={t('Nombre *')}>
             <input className="input" value={s.name} onChange={(e) => set({ name: e.target.value })} autoFocus={isNew} />
           </Field>
-          <Field label="Función">
+          <Field label={t('Función')}>
             <select
               className="input"
               value={s.role}
@@ -485,18 +471,18 @@ function StaffForm({ member, isNew, onClose }: { member: StaffMember; isNew: boo
               ))}
             </select>
           </Field>
-          <Field label="Correo">
+          <Field label={t('Correo')}>
             <input className="input" type="email" value={s.email ?? ''} onChange={(e) => set({ email: e.target.value || undefined })} />
           </Field>
-          <Field label="Teléfono">
+          <Field label={t('Teléfono')}>
             <input className="input" type="tel" value={s.phone ?? ''} onChange={(e) => set({ phone: e.target.value || undefined })} />
           </Field>
         </div>
         <div className="section-title" style={{ marginTop: 6 }}>
-          <h2>Permisos</h2>
+          <h2>{t('Permisos')}</h2>
         </div>
         {s.isHeadCoach ? (
-          <p className="muted">El entrenador principal tiene todos los permisos.</p>
+          <p className="muted">{t('El entrenador principal tiene todos los permisos.')}</p>
         ) : (
           <div className="perm-grid">
             {(Object.keys(PERMISSION_LABELS) as (keyof StaffPermissions)[]).map((k) => (

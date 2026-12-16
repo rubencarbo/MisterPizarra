@@ -5,6 +5,7 @@ import { useCol, useDocument, useSubscription } from '../data/hooks';
 import { store } from '../data/backend';
 import { ACTIVE_TEAM, activeSeasonKey, usePref } from '../data/prefs';
 import type { StoreUser } from '../data/store';
+import { t } from '../i18n';
 
 export interface Me {
   uid: string;
@@ -35,9 +36,9 @@ export function meIn(team: Team, user: StoreUser): Me {
   return {
     uid: user.uid,
     name: m?.name ?? user.name,
-    role: m?.role ?? 'Entrenador principal',
+    role: m?.role ?? t('Entrenador principal'),
     isOwner,
-    permissions: isOwner ? permissionsFor('Entrenador principal') : (m?.permissions ?? permissionsFor('Colaborador / observador')),
+    permissions: isOwner ? permissionsFor(t('Entrenador principal')) : (m?.permissions ?? permissionsFor(t('Colaborador / observador'))),
     staffId: m?.staffId,
   };
 }

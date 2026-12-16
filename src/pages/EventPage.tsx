@@ -30,6 +30,7 @@ import { Empty, Field, Modal, PageHeader, Segmented, Tabs, useUI } from '../ui/u
 import { Avatar, EventIcon, MatchBadge, Thumb, eventTitle, isCancelled, playerName, timeRange } from './common';
 import { EventForm } from './EventForm';
 import { createSession } from './actions';
+import { t } from '../i18n';
 
 type Tab = 'resumen' | 'sesion' | 'asistencia' | 'convocatoria' | 'partido' | 'historial';
 
@@ -42,19 +43,18 @@ export function EventPage() {
   if (ev === undefined) return null;
   if (ev === null || ev.removed)
     return (
-      <Empty icon="calendar" title="Este evento ya no existe">
+      <Empty icon="calendar" title={t('Este evento ya no existe')}>
         <Link to="/calendario" className="btn">
-          Ir al calendario
-        </Link>
+          {t('Ir al calendario')}</Link>
       </Empty>
     );
 
-  const tabs: { value: Tab; label: string }[] = [{ value: 'resumen', label: 'Resumen' }];
-  if (ev.type === 'training') tabs.push({ value: 'sesion', label: 'Sesión' });
-  if (ev.type === 'match' && settings.modules.callups) tabs.push({ value: 'convocatoria', label: 'Convocatoria' });
-  if (settings.modules.attendance && ev.type !== 'meeting') tabs.push({ value: 'asistencia', label: 'Asistencia' });
-  if (ev.type === 'match') tabs.push({ value: 'partido', label: 'Partido' });
-  tabs.push({ value: 'historial', label: 'Historial' });
+  const tabs: { value: Tab; label: string }[] = [{ value: 'resumen', label: t('Resumen') }];
+  if (ev.type === 'training') tabs.push({ value: 'sesion', label: t('Sesión') });
+  if (ev.type === 'match' && settings.modules.callups) tabs.push({ value: 'convocatoria', label: t('Convocatoria') });
+  if (settings.modules.attendance && ev.type !== 'meeting') tabs.push({ value: 'asistencia', label: t('Asistencia') });
+  if (ev.type === 'match') tabs.push({ value: 'partido', label: t('Partido') });
+  tabs.push({ value: 'historial', label: t('Historial') });
   const wanted = params.get('tab') as Tab | null;
   const tab = tabs.some((t) => t.value === wanted) ? wanted! : 'resumen';
 
@@ -65,7 +65,7 @@ export function EventPage() {
         title={
           <span className="row" style={{ gap: 10 }}>
             <EventIcon e={ev} />
-            <span style={isCancelled(ev) ? { textDecoration: 'line-through' } : undefined}>{ev.type === 'match' ? `Partido: ${eventTitle(ev)}` : eventTitle(ev)}</span>
+            <span style={isCancelled(ev) ? { textDecoration: 'line-through' } : undefined}>{ev.type === 'match' ? t('Partido: {v0}', { v0: eventTitle(ev) }) : eventTitle(ev)}</span>
           </span>
         }
         subtitle={`${capitalize(longDate(ev.date))}${timeRange(ev) ? ' · ' + timeRange(ev) : ''}${ev.venue ? ' · ' + ev.venue : ''}`}
@@ -93,23 +93,23 @@ function Summary({ ev }: { ev: CalendarEvent }) {
 
   const remove = async () => {
     const ok = await ui.confirm({
-      title: '¿Eliminar este evento?',
-      message: 'Se eliminarán también su asistencia, disponibilidad y convocatoria. Las sesiones se conservan sin vincular.',
-      confirmLabel: 'Eliminar',
+      title: t('¿Eliminar este evento?'),
+      message: t('Se eliminarán también su asistencia, disponibilidad y convocatoria. Las sesiones se conservan sin vincular.'),
+      confirmLabel: t('Eliminar'),
       danger: true,
     });
     if (!ok) return;
     const undo = await deleteEvent(ev);
     nav('/calendario');
-    ui.toast('Evento eliminado', { label: 'Deshacer', run: () => void undo() });
+    ui.toast(t('Evento eliminado'), { label: t('Deshacer'), run: () => void undo() });
   };
 
   const toggleCancel = async () => {
     if (ev.type === 'match') {
       const status = ev.match!.status === 'cancelled' ? 'scheduled' : 'cancelled';
-      await saveEvent({ ...ev, match: { ...ev.match!, status } }, `Estado: ${MATCH_STATUS_LABELS[status]}`);
+      await saveEvent({ ...ev, match: { ...ev.match!, status } }, t('Estado: {v0}', { v0: MATCH_STATUS_LABELS[status] }));
     } else {
-      await saveEvent({ ...ev, cancelled: !ev.cancelled || undefined, detached: ev.seriesId ? true : ev.detached }, ev.cancelled ? 'Reactivado' : 'Cancelado');
+      await saveEvent({ ...ev, cancelled: !ev.cancelled || undefined, detached: ev.seriesId ? true : ev.detached }, ev.cancelled ? t('Reactivado') : t('Cancelado'));
     }
   };
 
@@ -117,13 +117,13 @@ function Summary({ ev }: { ev: CalendarEvent }) {
     <div className="stack">
       <div className="card">
         <dl className="kv">
-          <dt>Tipo</dt>
+          <dt>{t('Tipo')}</dt>
           <dd>{EVENT_TYPE_LABELS[ev.type]}</dd>
-          <dt>Fecha</dt>
+          <dt>{t('Fecha')}</dt>
           <dd>{capitalize(longDate(ev.date))}</dd>
           {timeRange(ev) && (
             <>
-              <dt>Horario</dt>
+              <dt>{t('Horario')}</dt>
               <dd>
                 {timeRange(ev)}
                 {minutes ? ` (${formatMinutes(minutes)})` : ''}
@@ -132,13 +132,13 @@ function Summary({ ev }: { ev: CalendarEvent }) {
           )}
           {ev.venue && (
             <>
-              <dt>Lugar</dt>
+              <dt>{t('Lugar')}</dt>
               <dd>{ev.venue}</dd>
             </>
           )}
           {ev.address && (
             <>
-              <dt>Dirección</dt>
+              <dt>{t('Dirección')}</dt>
               <dd>
                 <a href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(ev.address)}`} target="_blank" rel="noreferrer">
                   {ev.address}
@@ -148,30 +148,30 @@ function Summary({ ev }: { ev: CalendarEvent }) {
           )}
           {ev.match && (
             <>
-              <dt>Rival</dt>
+              <dt>{t('Rival')}</dt>
               <dd>
                 {ev.match.opponent} ({ev.match.home ? 'local' : 'visitante'})
               </dd>
               {ev.match.competition && (
                 <>
-                  <dt>Competición</dt>
+                  <dt>{t('Competición')}</dt>
                   <dd>{ev.match.competition}</dd>
                 </>
               )}
-              <dt>Estado</dt>
+              <dt>{t('Estado')}</dt>
               <dd>{MATCH_STATUS_LABELS[ev.match.status]}</dd>
             </>
           )}
           {ev.type === 'training' && (
             <>
-              <dt>Estado</dt>
-              <dd>{ev.cancelled ? 'Cancelado' : TRAINING_STATUS_LABELS[ev.trainingStatus ?? 'planned']}</dd>
+              <dt>{t('Estado')}</dt>
+              <dd>{ev.cancelled ? t('Cancelado') : TRAINING_STATUS_LABELS[ev.trainingStatus ?? 'planned']}</dd>
             </>
           )}
           {ev.seriesId && (
             <>
-              <dt>Origen</dt>
-              <dd>{ev.detached ? 'Entrenamiento habitual (modificado este día)' : 'Entrenamiento habitual de la temporada'}</dd>
+              <dt>{t('Origen')}</dt>
+              <dd>{ev.detached ? t('Entrenamiento habitual (modificado este día)') : t('Entrenamiento habitual de la temporada')}</dd>
             </>
           )}
         </dl>
@@ -180,14 +180,12 @@ function Summary({ ev }: { ev: CalendarEvent }) {
       {can('editEvents') && (
         <div className="row wrap">
           <button className="btn" onClick={() => setEditing(true)}>
-            <Icon name="edit" /> Editar
-          </button>
+            <Icon name="edit" /> {t('Editar')}</button>
           <button className="btn" onClick={toggleCancel}>
-            <Icon name={isCancelled(ev) ? 'undo' : 'x'} /> {isCancelled(ev) ? 'Reactivar' : 'Cancelar'}
+            <Icon name={isCancelled(ev) ? 'undo' : 'x'} /> {isCancelled(ev) ? t('Reactivar') : t('Cancelar')}
           </button>
           <button className="btn danger" onClick={remove}>
-            <Icon name="trash" /> Eliminar
-          </button>
+            <Icon name="trash" /> {t('Eliminar')}</button>
         </div>
       )}
       {editing && <EventForm event={ev} onClose={() => setEditing(false)} />}
@@ -207,19 +205,19 @@ function SessionTab({ ev }: { ev: CalendarEvent }) {
   const linked = sessions.filter((s) => s.eventId === ev.id);
   const reusable = sessions.filter((s) => s.eventId !== ev.id);
 
-  const setStatus = (trainingStatus: TrainingStatus) => saveEvent({ ...ev, trainingStatus }, `Estado: ${TRAINING_STATUS_LABELS[trainingStatus]}`);
+  const setStatus = (trainingStatus: TrainingStatus) => saveEvent({ ...ev, trainingStatus }, t('Estado: {v0}', { v0: TRAINING_STATUS_LABELS[trainingStatus] }));
 
   const reuse = async (s: Session) => {
     const copy = await duplicateSession(s, { eventId: ev.id, date: ev.date, title: s.title });
     setPicking(false);
-    ui.toast('Sesión copiada para este entrenamiento');
+    ui.toast(t('Sesión copiada para este entrenamiento'));
     nav(`/preparacion/sesion/${copy.id}`);
   };
 
   return (
     <div className="stack">
       {can('editEvents') && (
-        <Field label="¿Se realizó?">
+        <Field label={t('¿Se realizó?')}>
           <Segmented<TrainingStatus>
             value={ev.trainingStatus ?? 'planned'}
             onChange={setStatus}
@@ -238,40 +236,37 @@ function SessionTab({ ev }: { ev: CalendarEvent }) {
             <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
               {s.blocks.map((b) => (
                 <li key={b.id}>
-                  {b.title} · {b.duration} min
-                </li>
+                  {b.title} · {b.duration} {t('min')}</li>
               ))}
             </ol>
           </Link>
         ))
       ) : (
-        <Empty icon="board" title="Este entrenamiento aún no tiene sesión">
+        <Empty icon="board" title={t('Este entrenamiento aún no tiene sesión')}>
           {can('editSessions') && (
             <div className="row wrap" style={{ justifyContent: 'center' }}>
               <button className="btn primary" onClick={async () => nav(`/preparacion/sesion/${await createSession(team.id, ev)}`)}>
-                <Icon name="plus" /> Crear sesión
-              </button>
+                <Icon name="plus" /> {t('Crear sesión')}</button>
               {reusable.length > 0 && (
                 <button className="btn" onClick={() => setPicking(true)}>
-                  <Icon name="copy" /> Reutilizar una anterior
-                </button>
+                  <Icon name="copy" /> {t('Reutilizar una anterior')}</button>
               )}
             </div>
           )}
         </Empty>
       )}
       {picking && (
-        <Modal open onClose={() => setPicking(false)} title="Reutilizar una sesión">
+        <Modal open onClose={() => setPicking(false)} title={t('Reutilizar una sesión')}>
           <div className="list">
             {reusable.slice(0, 40).map((s) => (
               <button key={s.id} className="list-item" onClick={() => reuse(s)}>
                 <div className="grow">
                   <div className="title">
-                    {s.isTemplate && <span className="badge blue">Plantilla</span>} {s.title}
+                    {s.isTemplate && <span className="badge blue">{t('Plantilla')}</span>} {s.title}
                   </div>
                   <div className="sub">
                     {s.date ? capitalize(longDate(s.date)) + ' · ' : ''}
-                    {s.blocks.length} bloques · {formatMinutes(sessionMinutes(s))}
+                    {s.blocks.length} {t('bloques ·')}{' '}{formatMinutes(sessionMinutes(s))}
                   </div>
                 </div>
                 <Icon name="copy" />
@@ -305,14 +300,13 @@ function AttendanceTab({ ev }: { ev: CalendarEvent }) {
   const ui = useUI();
   const { attendance, callups } = useEventRows(ev.id);
   const players = useEventPlayers(ev, callups);
-  if (!can('viewPlayers')) return <Empty icon="lock" title="No tienes permiso para ver los datos de los jugadores" />;
+  if (!can('viewPlayers')) return <Empty icon="lock" title={t('No tienes permiso para ver los datos de los jugadores')} />;
   if (!players || !attendance) return null;
   if (!players.length)
     return (
-      <Empty icon="users" title="Aún no hay jugadores">
+      <Empty icon="users" title={t('Aún no hay jugadores')}>
         <Link to="/equipo" className="btn">
-          Añadir jugadores
-        </Link>
+          {t('Añadir jugadores')}</Link>
       </Empty>
     );
   const editable = can('manageAttendance');
@@ -336,7 +330,7 @@ function AttendanceTab({ ev }: { ev: CalendarEvent }) {
   const allPresent = async () => {
     const pending = players.filter((p) => !byPlayer.has(p.id));
     await Promise.all(pending.map((p) => set(p, 'present')));
-    ui.toast(`${pending.length} marcados como presentes`);
+    ui.toast(t('{length} marcados como presentes', { length: pending.length }));
   };
 
   const counts = ATT_ORDER.map((s) => [s, attendance.filter((a) => a.status === s && players.some((p) => p.id === a.playerId)).length] as const);
@@ -350,15 +344,14 @@ function AttendanceTab({ ev }: { ev: CalendarEvent }) {
               {ATTENDANCE_SHORT[s]} {ATTENDANCE_LABELS[s]}: {n}
             </span>
           ))}
-          <span className="chip">Sin marcar: {players.filter((p) => !byPlayer.has(p.id)).length}</span>
+          <span className="chip">{t('Sin marcar:')}{' '}{players.filter((p) => !byPlayer.has(p.id)).length}</span>
         </div>
         {editable && (
           <button className="btn sm" onClick={allPresent}>
-            <Icon name="check" /> Resto presentes
-          </button>
+            <Icon name="check" /> {t('Resto presentes')}</button>
         )}
       </div>
-      <p className="muted small">El registro de asistencia es opcional: marca solo lo que te resulte útil.</p>
+      <p className="muted small">{t('El registro de asistencia es opcional: marca solo lo que te resulte útil.')}</p>
       <div className="list">
         {players.map((p) => {
           const a = byPlayer.get(p.id);
@@ -376,16 +369,16 @@ function AttendanceTab({ ev }: { ev: CalendarEvent }) {
                     value={a.reason ?? ''}
                     disabled={!editable}
                     onChange={(e) => set(p, a.status, e.target.value || undefined)}
-                    aria-label={`Motivo de ${playerName(p)}`}
+                    aria-label={t('Motivo de {v0}', { v0: playerName(p) })}
                   >
-                    <option value="">Motivo…</option>
+                    <option value="">{t('Motivo…')}</option>
                     {settings.absenceReasons.map((r) => (
                       <option key={r}>{r}</option>
                     ))}
                   </select>
                 )}
               </div>
-              <div className="status-set" role="radiogroup" aria-label={`Asistencia de ${playerName(p)}`}>
+              <div className="status-set" role="radiogroup" aria-label={t('Asistencia de {v0}', { v0: playerName(p) })}>
                 {ATT_ORDER.map((s) => (
                   <button
                     key={s}
@@ -418,7 +411,7 @@ function CallupTab({ ev }: { ev: CalendarEvent }) {
   const ui = useUI();
   const players = usePlayers();
   const { availability, callups } = useEventRows(ev.id);
-  if (!can('viewPlayers')) return <Empty icon="lock" title="No tienes permiso para ver los datos de los jugadores" />;
+  if (!can('viewPlayers')) return <Empty icon="lock" title={t('No tienes permiso para ver los datos de los jugadores')} />;
   if (!players || !availability || !callups) return null;
   const active = players.filter((p) => p.active || callups.some((c) => c.playerId === p.id && c.called));
   const av = new Map(availability.map((a) => [a.playerId, a]));
@@ -458,16 +451,16 @@ function CallupTab({ ev }: { ev: CalendarEvent }) {
 
   const share = async () => {
     const text = [
-      `Convocatoria · ${eventTitle(ev)}`,
+      t('Convocatoria · {v0}', { v0: eventTitle(ev) }),
       `${capitalize(longDate(ev.date))}${ev.start ? ' · ' + ev.start : ''}${ev.venue ? ' · ' + ev.venue : ''}`,
       '',
       ...called.map((p) => `${p.number != null ? p.number + '. ' : '· '}${playerName(p)}`),
     ].join('\n');
     try {
-      if (navigator.share) await navigator.share({ title: 'Convocatoria', text });
+      if (navigator.share) await navigator.share({ title: t('Convocatoria'), text });
       else {
         await navigator.clipboard.writeText(text);
-        ui.toast('Convocatoria copiada');
+        ui.toast(t('Convocatoria copiada'));
       }
     } catch {
       // compartir cancelado
@@ -478,7 +471,7 @@ function CallupTab({ ev }: { ev: CalendarEvent }) {
     <div className="stack">
       <div className="row wrap between">
         <div className="chips">
-          <span className="chip on">Convocados: {called.length}</span>
+          <span className="chip on">{t('Convocados:')}{' '}{called.length}</span>
           {settings.modules.availability &&
             AV_ORDER.map((s) => (
               <span key={s} className="chip">
@@ -488,11 +481,10 @@ function CallupTab({ ev }: { ev: CalendarEvent }) {
         </div>
         {called.length > 0 && (
           <button className="btn sm" onClick={share}>
-            <Icon name="share" /> Compartir lista
-          </button>
+            <Icon name="share" /> {t('Compartir lista')}</button>
         )}
       </div>
-      {!active.length && <Empty icon="users" title="Aún no hay jugadores en la plantilla" />}
+      {!active.length && <Empty icon="users" title={t('Aún no hay jugadores en la plantilla')} />}
       <div className="list">
         {active.map((p) => {
           const a = av.get(p.id);
@@ -505,10 +497,10 @@ function CallupTab({ ev }: { ev: CalendarEvent }) {
                   {p.number != null && <span className="muted">{p.number} · </span>}
                   {playerName(p)}
                 </div>
-                {c?.called && finished && <span className="muted small">{c.played ? 'Participó' : 'No participó'}</span>}
+                {c?.called && finished && <span className="muted small">{c.played ? t('Participó') : t('No participó')}</span>}
               </div>
               {settings.modules.availability && (
-                <div className="status-set" role="radiogroup" aria-label={`Disponibilidad de ${playerName(p)}`}>
+                <div className="status-set" role="radiogroup" aria-label={t('Disponibilidad de {v0}', { v0: playerName(p) })}>
                   {AV_ORDER.map((s) => (
                     <button
                       key={s}
@@ -527,11 +519,10 @@ function CallupTab({ ev }: { ev: CalendarEvent }) {
               )}
               {finished && c?.called ? (
                 <button className={'btn sm' + (c.played ? ' primary' : '')} disabled={!editCallups} onClick={() => togglePlayed(p)} aria-pressed={!!c.played}>
-                  Jugó
-                </button>
+                  {t('Jugó')}</button>
               ) : (
                 <button className={'btn sm' + (c?.called ? ' primary' : '')} disabled={!editCallups} onClick={() => toggleCalled(p)} aria-pressed={!!c?.called}>
-                  {c?.called ? <Icon name="check" /> : <Icon name="plus" />} {c?.called ? 'Convocado' : 'Convocar'}
+                  {c?.called ? <Icon name="check" /> : <Icon name="plus" />} {c?.called ? t('Convocado') : t('Convocar')}
                 </button>
               )}
             </div>
@@ -564,9 +555,9 @@ function MatchTab({ ev }: { ev: CalendarEvent }) {
     const status = hasResult ? 'finished' : m.status;
     await saveEvent(
       { ...ev, match: { ...m, goalsFor, goalsAgainst, report: report || undefined, formation: formation || undefined, lineupNotes: lineup || undefined, status } },
-      hasResult && (m.goalsFor !== goalsFor || m.goalsAgainst !== goalsAgainst) ? `Resultado ${goalsFor}–${goalsAgainst}` : undefined,
+      hasResult && (m.goalsFor !== goalsFor || m.goalsAgainst !== goalsAgainst) ? t('Resultado {goalsFor}–{goalsAgainst}', { goalsFor, goalsAgainst }) : undefined,
     );
-    ui.toast('Guardado');
+    ui.toast(t('Guardado'));
   };
 
   const toggleBoard = (id: string) => {
@@ -579,37 +570,36 @@ function MatchTab({ ev }: { ev: CalendarEvent }) {
   return (
     <div className="stack">
       <div className="card stack">
-        <h3>Resultado</h3>
+        <h3>{t('Resultado')}</h3>
         <div className="row" style={{ gap: 12 }}>
-          <Field label="Nosotros">
+          <Field label={t('Nosotros')}>
             <input className="input score" type="number" inputMode="numeric" min={0} value={gf} disabled={!editable} onChange={(e) => setGf(e.target.value)} />
           </Field>
           <span style={{ fontSize: 22, fontWeight: 800, paddingTop: 18 }}>–</span>
-          <Field label={m.opponent || 'Rival'}>
+          <Field label={m.opponent || t('Rival')}>
             <input className="input score" type="number" inputMode="numeric" min={0} value={ga} disabled={!editable} onChange={(e) => setGa(e.target.value)} />
           </Field>
         </div>
         <div className="form-grid">
-          <Field label="Sistema / planteamiento">
+          <Field label={t('Sistema / planteamiento')}>
             <input className="input" value={formation} disabled={!editable} onChange={(e) => setFormation(e.target.value)} placeholder="1-4-3-3, 1-3-2-1…" />
           </Field>
-          <Field label="Alineación prevista" className="span-all">
+          <Field label={t('Alineación prevista')} className="span-all">
             <textarea className="input" rows={2} value={lineup} disabled={!editable} onChange={(e) => setLineup(e.target.value)} />
           </Field>
-          <Field label="Observaciones del partido" className="span-all">
+          <Field label={t('Observaciones del partido')} className="span-all">
             <textarea className="input" rows={4} value={report} disabled={!editable} onChange={(e) => setReport(e.target.value)} />
           </Field>
         </div>
         {editable && (
           <div>
             <button className="btn primary" onClick={save}>
-              <Icon name="check" /> Guardar
-            </button>
+              <Icon name="check" /> {t('Guardar')}</button>
           </div>
         )}
       </div>
       <div className="section-title">
-        <h2>Recursos tácticos del partido</h2>
+        <h2>{t('Recursos tácticos del partido')}</h2>
       </div>
       {linked.length > 0 && (
         <div className="list">
@@ -624,7 +614,7 @@ function MatchTab({ ev }: { ev: CalendarEvent }) {
       )}
       {editable && boards && boards.length > 0 && (
         <details className="card flat">
-          <summary>Vincular pizarras</summary>
+          <summary>{t('Vincular pizarras')}</summary>
           <div className="chips" style={{ marginTop: 10 }}>
             {boards.map((b) => (
               <button key={b.id} className={'chip' + (m.boardIds?.includes(b.id) ? ' on' : '')} onClick={() => toggleBoard(b.id)}>
@@ -634,7 +624,7 @@ function MatchTab({ ev }: { ev: CalendarEvent }) {
           </div>
         </details>
       )}
-      {!linked.length && !boards?.length && <p className="muted">Crea pizarras tácticas en Preparación → Tácticas para vincularlas al partido.</p>}
+      {!linked.length && !boards?.length && <p className="muted">{t('Crea pizarras tácticas en Preparación → Tácticas para vincularlas al partido.')}</p>}
     </div>
   );
 }
@@ -643,7 +633,7 @@ function MatchTab({ ev }: { ev: CalendarEvent }) {
 
 function HistoryTab({ ev }: { ev: CalendarEvent }) {
   const items = [...(ev.history ?? [])].reverse();
-  if (!items.length) return <p className="muted">Sin cambios registrados.</p>;
+  if (!items.length) return <p className="muted">{t('Sin cambios registrados.')}</p>;
   return (
     <div className="list">
       {items.map((h, i) => (

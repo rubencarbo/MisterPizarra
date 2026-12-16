@@ -6,15 +6,16 @@ import { deleteTeam, saveSettings, saveTeam } from '../../data/repo';
 import { useTeam } from '../../state/team';
 import { Icon } from '../../ui/Icon';
 import { Field, Modal, PageHeader, Segmented, Toggle, readImageFile, useUI } from '../../ui/ui';
+import { t } from '../../i18n';
 
 const MODULE_LABELS: Record<keyof ModuleToggles, { label: string; hint: string }> = {
-  attendance: { label: 'Asistencia', hint: 'Pasar lista en entrenamientos y partidos' },
-  availability: { label: 'Disponibilidad', hint: 'Quién puede jugar cada partido' },
-  callups: { label: 'Convocatorias', hint: 'Lista de convocados por partido' },
-  stats: { label: 'Estadísticas', hint: 'Resúmenes de asistencia y resultados, sin clasificaciones' },
-  reports: { label: 'Informes', hint: 'Plan semanal imprimible' },
-  observations: { label: 'Observaciones', hint: 'Notas en fichas y sesiones' },
-  boardAdvanced: { label: 'Pizarra avanzada', hint: 'Capas, alineación, animación y exportación de vídeo' },
+  attendance: { label: t('Asistencia'), hint: t('Pasar lista en entrenamientos y partidos') },
+  availability: { label: t('Disponibilidad'), hint: t('Quién puede jugar cada partido') },
+  callups: { label: t('Convocatorias'), hint: t('Lista de convocados por partido') },
+  stats: { label: t('Estadísticas'), hint: t('Resúmenes de asistencia y resultados, sin clasificaciones') },
+  reports: { label: t('Informes'), hint: t('Plan semanal imprimible') },
+  observations: { label: t('Observaciones'), hint: t('Notas en fichas y sesiones') },
+  boardAdvanced: { label: t('Pizarra avanzada'), hint: t('Capas, alineación, animación y exportación de vídeo') },
 };
 
 export function SettingsPage() {
@@ -41,27 +42,27 @@ export function SettingsPage() {
 
   return (
     <div className="stack">
-      <PageHeader back={() => nav('/mas')} title="Ajustes del equipo" subtitle={editable ? 'Los cambios se guardan al momento' : 'Solo lectura: no tienes permiso para cambiar la configuración'} />
+      <PageHeader back={() => nav('/mas')} title={t('Ajustes del equipo')} subtitle={editable ? t('Los cambios se guardan al momento') : t('Solo lectura: no tienes permiso para cambiar la configuración')} />
       <TeamInfo team={team} editable={editable} />
 
       <fieldset className="card stack" disabled={!editable} style={{ border: 0 }}>
-        <h3>Módulos</h3>
-        <p className="muted small">Activa solo lo que uses. Puedes cambiarlo cuando quieras sin perder datos.</p>
+        <h3>{t('Módulos')}</h3>
+        <p className="muted small">{t('Activa solo lo que uses. Puedes cambiarlo cuando quieras sin perder datos.')}</p>
         {(Object.keys(MODULE_LABELS) as (keyof ModuleToggles)[]).map((k) => (
           <Toggle key={k} checked={s.modules[k]} onChange={(v) => set({ modules: { ...s.modules, [k]: v } })} label={MODULE_LABELS[k].label} hint={MODULE_LABELS[k].hint} />
         ))}
       </fieldset>
 
       <fieldset className="card stack" disabled={!editable} style={{ border: 0 }}>
-        <h3>Nivel de detalle</h3>
-        <Field label="Fichas de ejercicio" hint="Campos visibles por defecto. Siempre puedes ver más desde cada ficha.">
+        <h3>{t('Nivel de detalle')}</h3>
+        <Field label={t('Fichas de ejercicio')} hint={t('Campos visibles por defecto. Siempre puedes ver más desde cada ficha.')}>
           <Segmented<Complexity>
             value={s.exerciseComplexity}
             onChange={(v) => set({ exerciseComplexity: v })}
             options={(Object.keys(COMPLEXITY_LABELS) as Complexity[]).map((k) => ({ value: k, label: COMPLEXITY_LABELS[k] }))}
           />
         </Field>
-        <Field label="Pizarra" hint="Herramientas visibles en el editor gráfico.">
+        <Field label={t('Pizarra')} hint={t('Herramientas visibles en el editor gráfico.')}>
           <Segmented<Complexity>
             value={s.boardComplexity}
             onChange={(v) => set({ boardComplexity: v })}
@@ -71,7 +72,7 @@ export function SettingsPage() {
       </fieldset>
 
       <fieldset className="card stack" disabled={!editable} style={{ border: 0 }} id="accesos">
-        <h3>Accesos rápidos de HOY</h3>
+        <h3>{t('Accesos rápidos de HOY')}</h3>
         <div className="chips">
           {(Object.keys(SHORTCUT_LABELS) as ShortcutKey[]).map((k) => {
             const on = s.shortcuts.includes(k);
@@ -90,8 +91,8 @@ export function SettingsPage() {
         </div>
       </fieldset>
 
-      <ListEditor title="Categorías de ejercicios" items={s.exerciseCategories} onChange={(exerciseCategories) => set({ exerciseCategories })} editable={editable} />
-      <ListEditor title="Motivos de ausencia" items={s.absenceReasons} onChange={(absenceReasons) => set({ absenceReasons })} editable={editable} />
+      <ListEditor title={t('Categorías de ejercicios')} items={s.exerciseCategories} onChange={(exerciseCategories) => set({ exerciseCategories })} editable={editable} />
+      <ListEditor title={t('Motivos de ausencia')} items={s.absenceReasons} onChange={(absenceReasons) => set({ absenceReasons })} editable={editable} />
       <PositionsEditor positions={s.positions} onChange={(positions) => set({ positions })} editable={editable} />
       <DangerZone />
     </div>
@@ -100,29 +101,29 @@ export function SettingsPage() {
 
 function TeamInfo({ team, editable }: { team: Team; editable: boolean }) {
   const ui = useUI();
-  const [t, setT] = useState(team);
+  const [draft, setT] = useState(team);
   const fileRef = useRef<HTMLInputElement>(null);
-  const changed = JSON.stringify(t) !== JSON.stringify(team);
+  const changed = JSON.stringify(draft) !== JSON.stringify(team);
   const set = (patch: Partial<Team>) => setT((x) => ({ ...x, ...patch }));
 
   const save = async () => {
-    if (!t.name.trim()) {
-      ui.toast('El nombre es obligatorio');
+    if (!draft.name.trim()) {
+      ui.toast(t('El nombre es obligatorio'));
       return;
     }
-    await saveTeam({ ...t, name: t.name.trim() });
-    ui.toast('Datos del equipo guardados');
+    await saveTeam({ ...draft, name: draft.name.trim() });
+    ui.toast(t('Datos del equipo guardados'));
   };
 
   return (
     <fieldset className="card stack" disabled={!editable} style={{ border: 0 }}>
-      <h3>Equipo</h3>
+      <h3>{t('Equipo')}</h3>
       <div className="row" style={{ gap: 14 }}>
-        <button type="button" className="avatar-btn" onClick={() => fileRef.current?.click()} aria-label="Cambiar escudo">
-          <span className="avatar lg" style={{ background: t.colors.primary, color: t.colors.secondary }}>
-            {t.crest ? <img src={t.crest} alt="" /> : t.name.slice(0, 1)}
+        <button type="button" className="avatar-btn" onClick={() => fileRef.current?.click()} aria-label={t('Cambiar escudo')}>
+          <span className="avatar lg" style={{ background: draft.colors.primary, color: draft.colors.secondary }}>
+            {draft.crest ? <img src={draft.crest} alt="" /> : draft.name.slice(0, 1)}
           </span>
-          <span className="small muted">Escudo</span>
+          <span className="small muted">{t('Escudo')}</span>
         </button>
         <input
           ref={fileRef}
@@ -135,23 +136,23 @@ function TeamInfo({ team, editable }: { team: Team; editable: boolean }) {
           }}
         />
         <div className="form-grid grow">
-          <Field label="Nombre">
-            <input className="input" value={t.name} onChange={(e) => set({ name: e.target.value })} />
+          <Field label={t('Nombre')}>
+            <input className="input" value={draft.name} onChange={(e) => set({ name: e.target.value })} />
           </Field>
-          <Field label="Club">
-            <input className="input" value={t.clubName ?? ''} onChange={(e) => set({ clubName: e.target.value || undefined })} />
+          <Field label={t('Club')}>
+            <input className="input" value={draft.clubName ?? ''} onChange={(e) => set({ clubName: e.target.value || undefined })} />
           </Field>
-          <Field label="Categoría">
-            <select className="input" value={t.category} onChange={(e) => set({ category: e.target.value })}>
-              {[...new Set([...CATEGORIES, t.category])].map((c) => (
+          <Field label={t('Categoría')}>
+            <select className="input" value={draft.category} onChange={(e) => set({ category: e.target.value })}>
+              {[...new Set([...CATEGORIES, draft.category])].map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
           </Field>
-          <Field label="Colores">
+          <Field label={t('Colores')}>
             <div className="row">
-              <input className="color-input" type="color" value={t.colors.primary} onChange={(e) => set({ colors: { ...t.colors, primary: e.target.value } })} aria-label="Color principal" />
-              <input className="color-input" type="color" value={t.colors.secondary} onChange={(e) => set({ colors: { ...t.colors, secondary: e.target.value } })} aria-label="Color secundario" />
+              <input className="color-input" type="color" value={draft.colors.primary} onChange={(e) => set({ colors: { ...draft.colors, primary: e.target.value } })} aria-label={t('Color principal')} />
+              <input className="color-input" type="color" value={draft.colors.secondary} onChange={(e) => set({ colors: { ...draft.colors, secondary: e.target.value } })} aria-label={t('Color secundario')} />
             </div>
           </Field>
         </div>
@@ -159,11 +160,9 @@ function TeamInfo({ team, editable }: { team: Team; editable: boolean }) {
       {editable && changed && (
         <div className="row">
           <button className="btn primary" onClick={save}>
-            <Icon name="check" /> Guardar datos del equipo
-          </button>
+            <Icon name="check" /> {t('Guardar datos del equipo')}</button>
           <button className="btn ghost" onClick={() => setT(team)}>
-            Descartar
-          </button>
+            {t('Descartar')}</button>
         </div>
       )}
     </fieldset>
@@ -185,7 +184,7 @@ function ListEditor({ title, items, onChange, editable }: { title: string; items
           <span key={i} className="chip">
             {i}
             {editable && (
-              <button type="button" className="chip-x" onClick={() => onChange(items.filter((x) => x !== i))} aria-label={`Quitar ${i}`}>
+              <button type="button" className="chip-x" onClick={() => onChange(items.filter((x) => x !== i))} aria-label={t('Quitar {i}', { i })}>
                 <Icon name="x" size={14} />
               </button>
             )}
@@ -200,7 +199,7 @@ function ListEditor({ title, items, onChange, editable }: { title: string; items
             add();
           }}
         >
-          <input className="input grow" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Añadir…" aria-label={`Añadir a ${title}`} />
+          <input className="input grow" value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('Añadir…')} aria-label={t('Añadir a {title}', { title })} />
           <button className="btn" type="submit">
             <Icon name="plus" />
           </button>
@@ -214,15 +213,15 @@ function PositionsEditor({ positions, onChange, editable }: { positions: Positio
   const [editing, setEditing] = useState<PositionDef | null>(null);
   return (
     <fieldset className="card stack" disabled={!editable} style={{ border: 0 }}>
-      <h3>Posiciones y roles</h3>
-      <p className="muted small">Los roles describen el perfil del jugador en cada posición (sin puntuaciones).</p>
+      <h3>{t('Posiciones y roles')}</h3>
+      <p className="muted small">{t('Los roles describen el perfil del jugador en cada posición (sin puntuaciones).')}</p>
       <div className="list">
         {positions.map((p) => (
           <button type="button" key={p.id} className="list-item" onClick={() => setEditing(p)}>
             <span className="num-badge">{p.short}</span>
             <div className="grow">
               <div className="title">{p.label}</div>
-              <div className="sub">{p.roles.join(', ') || 'Sin roles'}</div>
+              <div className="sub">{p.roles.join(', ') || t('Sin roles')}</div>
             </div>
             <Icon name="edit" />
           </button>
@@ -235,8 +234,7 @@ function PositionsEditor({ positions, onChange, editable }: { positions: Positio
             className="btn sm"
             onClick={() => setEditing({ id: `custom-${Date.now().toString(36)}`, label: '', short: '', line: 'mid', roles: [], custom: true })}
           >
-            <Icon name="plus" /> Añadir posición
-          </button>
+            <Icon name="plus" /> {t('Añadir posición')}</button>
         </div>
       )}
       {editing && (
@@ -268,33 +266,30 @@ function PositionModal({ pos, onClose, onSave, onDelete }: { pos: PositionDef; o
     <Modal
       open
       onClose={onClose}
-      title={pos.label || 'Nueva posición'}
+      title={pos.label || t('Nueva posición')}
       footer={
         <>
           {onDelete && (
             <button className="btn danger" onClick={onDelete}>
-              <Icon name="trash" /> Eliminar
-            </button>
+              <Icon name="trash" /> {t('Eliminar')}</button>
           )}
           <span className="grow" />
           <button className="btn ghost" onClick={onClose}>
-            Cancelar
-          </button>
+            {t('Cancelar')}</button>
           <button className="btn primary" disabled={!p.label.trim() || !p.short.trim()} onClick={() => onSave({ ...p, label: p.label.trim(), short: p.short.trim().toUpperCase() })}>
-            <Icon name="check" /> Guardar
-          </button>
+            <Icon name="check" /> {t('Guardar')}</button>
         </>
       }
     >
       <div className="stack">
         <div className="form-grid">
-          <Field label="Nombre">
+          <Field label={t('Nombre')}>
             <input className="input" value={p.label} onChange={(e) => setP({ ...p, label: e.target.value })} />
           </Field>
-          <Field label="Abreviatura">
+          <Field label={t('Abreviatura')}>
             <input className="input" value={p.short} maxLength={4} onChange={(e) => setP({ ...p, short: e.target.value })} />
           </Field>
-          <Field label="Línea">
+          <Field label={t('Línea')}>
             <select className="input" value={p.line} onChange={(e) => setP({ ...p, line: e.target.value as PositionDef['line'] })}>
               {(Object.keys(LINE_LABELS) as PositionDef['line'][]).map((l) => (
                 <option key={l} value={l}>
@@ -304,12 +299,12 @@ function PositionModal({ pos, onClose, onSave, onDelete }: { pos: PositionDef; o
             </select>
           </Field>
         </div>
-        <Field label="Roles">
+        <Field label={t('Roles')}>
           <div className="chips">
             {p.roles.map((r) => (
               <span key={r} className="chip">
                 {r}
-                <button type="button" className="chip-x" onClick={() => setP({ ...p, roles: p.roles.filter((x) => x !== r) })} aria-label={`Quitar ${r}`}>
+                <button type="button" className="chip-x" onClick={() => setP({ ...p, roles: p.roles.filter((x) => x !== r) })} aria-label={t('Quitar {r}', { r })}>
                   <Icon name="x" size={14} />
                 </button>
               </span>
@@ -325,7 +320,7 @@ function PositionModal({ pos, onClose, onSave, onDelete }: { pos: PositionDef; o
             setRole('');
           }}
         >
-          <input className="input grow" value={role} onChange={(e) => setRole(e.target.value)} placeholder="Nuevo rol" aria-label="Nuevo rol" />
+          <input className="input grow" value={role} onChange={(e) => setRole(e.target.value)} placeholder={t('Nuevo rol')} aria-label={t('Nuevo rol')} />
           <button className="btn" type="submit">
             <Icon name="plus" />
           </button>
@@ -347,40 +342,38 @@ function DangerZone() {
     setBusy(true);
     try {
       await deleteTeam(team.id);
-      ui.toast('Equipo eliminado');
+      ui.toast(t('Equipo eliminado'));
     } catch (e) {
       console.error(e);
-      ui.toast('No se pudo eliminar el equipo');
+      ui.toast(t('No se pudo eliminar el equipo'));
       setBusy(false);
     }
   };
 
   return (
     <section className="card stack danger-zone">
-      <h3>Eliminar el equipo</h3>
-      <p className="muted small">Borra el equipo y todos sus datos para todo el cuerpo técnico. Haz antes una copia de seguridad si quieres conservarlos.</p>
+      <h3>{t('Eliminar el equipo')}</h3>
+      <p className="muted small">{t('Borra el equipo y todos sus datos para todo el cuerpo técnico. Haz antes una copia de seguridad si quieres conservarlos.')}</p>
       <div>
         <button className="btn danger" onClick={() => setOpen(true)}>
-          <Icon name="trash" /> Eliminar equipo…
-        </button>
+          <Icon name="trash" /> {t('Eliminar equipo…')}</button>
       </div>
       {open && (
         <Modal
           open
           onClose={() => setOpen(false)}
-          title="Eliminar el equipo"
+          title={t('Eliminar el equipo')}
           footer={
             <>
               <button className="btn ghost" onClick={() => setOpen(false)}>
-                Cancelar
-              </button>
+                {t('Cancelar')}</button>
               <button className="btn danger" disabled={text.trim() !== team.name || busy} onClick={del}>
-                {busy ? 'Eliminando…' : 'Eliminar definitivamente'}
+                {busy ? t('Eliminando…') : t('Eliminar definitivamente')}
               </button>
             </>
           }
         >
-          <Field label={`Escribe «${team.name}» para confirmar`}>
+          <Field label={t('Escribe «{name}» para confirmar', { name: team.name })}>
             <input className="input" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
           </Field>
         </Modal>

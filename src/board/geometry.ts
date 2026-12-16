@@ -1,4 +1,5 @@
 import type { Orientation, PitchSettings, Pt } from './model';
+import { msg } from '../i18n';
 
 /** Dimensiones de referencia del campo (metros). */
 export const PITCH_L = 105;
@@ -13,11 +14,11 @@ export interface Rect {
 }
 
 export const VIEW_LABELS: Record<PitchSettings['view'], string> = {
-  full: 'Campo completo',
-  half: 'Medio campo',
-  third: 'Último tercio',
-  box: 'Área',
-  free: 'Espacio libre',
+  full: msg('Campo completo'),
+  half: msg('Medio campo'),
+  third: msg('Último tercio'),
+  box: msg('Área'),
+  free: msg('Espacio libre'),
 };
 
 /** Región del mundo visible para cada vista (en orientación horizontal). */
@@ -43,7 +44,7 @@ export function viewUnit(p: PitchSettings): number {
 }
 
 export function tokenRadius(p: PitchSettings): number {
-  return 1.55 * viewUnit(p) * (p.tokenScale || 1);
+  return 2.05 * viewUnit(p) * (p.tokenScale || 1);
 }
 
 /** Tamaño de la vista tal y como se ve en pantalla (tras orientar). */

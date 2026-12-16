@@ -225,6 +225,26 @@ export function removeFrame(doc: BoardDoc, index: number): BoardDoc {
   return { ...doc, frames, objects, updatedAt: Date.now() };
 }
 
+/**
+ * Convierte la pizarra en estática: queda una sola imagen con la posición de
+ * cada objeto en el momento `index` (los que no se ven en él desaparecen).
+ */
+export function keepOnlyFrame(doc: BoardDoc, index: number): BoardDoc {
+  const keep = doc.frames[index];
+  if (!keep) return doc;
+  const objects = doc.objects
+    .filter((o) => !o.frames || o.frames.includes(keep.id))
+    .map((o): BoardObject => {
+      let out: BoardObject = { ...o, frames: undefined };
+      if (isPlaced(o)) {
+        const p = posAtFrame(o, doc.frames, index);
+        out = { ...out, x: p.x, y: p.y, kf: undefined } as BoardObject;
+      }
+      return out;
+    });
+  return { ...doc, frames: [{ ...doc.frames[0], duration: 0, note: keep.note }], objects, updatedAt: Date.now() };
+}
+
 export function updateFrame(doc: BoardDoc, index: number, patch: Partial<BoardDoc['frames'][number]>): BoardDoc {
   return { ...doc, frames: doc.frames.map((f, i) => (i === index ? { ...f, ...patch } : f)), updatedAt: Date.now() };
 }

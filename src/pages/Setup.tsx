@@ -11,6 +11,8 @@ import { ImportBackupButton } from './more/DataPage';
 import { JoinTeamButton } from './JoinTeam';
 import { backend } from '../data/backend';
 import { uid } from '../domain/id';
+import { t } from '../i18n';
+import { LangSwitch } from '../ui/LangSwitch';
 
 /**
  * Asistente de configuración inicial (spec 3.2). Solo pide lo necesario y
@@ -23,7 +25,7 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(existingTeam?.name ?? '');
   const [clubName, setClub] = useState(existingTeam?.clubName ?? '');
-  const [category, setCategory] = useState(existingTeam?.category ?? 'Alevín');
+  const [category, setCategory] = useState(existingTeam?.category ?? t('Alevín'));
   const cloud = backend().mode === 'cloud';
   const [coachName, setCoach] = useState(cloud ? (backend().auth.current()?.name ?? '') : '');
   const [primary, setPrimary] = useState('#166534');
@@ -39,18 +41,18 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
   ]);
   const [seed, setSeed] = useState(true);
 
-  const steps = existingTeam ? ['Temporada', 'Entrenamientos'] : ['Equipo', 'Temporada', 'Entrenamientos', 'Biblioteca'];
+  const steps = existingTeam ? [t('Temporada'), t('Entrenamientos')] : [t('Equipo'), t('Temporada'), t('Entrenamientos'), t('Biblioteca')];
   const idx = existingTeam ? step - 1 : step;
   const last = existingTeam ? 2 : 3;
 
   const finish = async () => {
     if (!name.trim()) {
       setStep(0);
-      ui.toast('El nombre del equipo es obligatorio');
+      ui.toast(t('El nombre del equipo es obligatorio'));
       return;
     }
     if (endDate < startDate) {
-      ui.toast('La fecha final debe ser posterior al inicio');
+      ui.toast(t('La fecha final debe ser posterior al inicio'));
       return;
     }
     setBusy(true);
@@ -87,20 +89,23 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
       onDone?.();
     } catch (e) {
       console.error(e);
-      ui.toast('No se pudo guardar. Inténtalo de nuevo.');
+      ui.toast(t('No se pudo guardar. Inténtalo de nuevo.'));
       setBusy(false);
     }
   };
 
   return (
     <div className="wizard">
+      <div className="wizard-lang">
+        <LangSwitch size="sm" />
+      </div>
       <div className="wizard-hero">
         <img src="./icon.svg" alt="" />
-        <h1>{existingTeam ? 'Nueva temporada' : 'Bienvenido a Mister Pizarra'}</h1>
+        <h1>{existingTeam ? t('Nueva temporada') : t('Bienvenido a Mister Pizarra')}</h1>
         <p className="muted">
           {existingTeam
-            ? `Configura la temporada de ${existingTeam.name}.`
-            : 'Configura tu equipo en un minuto. Todo se puede completar o cambiar más adelante.'}
+            ? t('Configura la temporada de {name}.', { name: existingTeam.name })
+            : t('Configura tu equipo en un minuto. Todo se puede completar o cambiar más adelante.')}
         </p>
       </div>
       <div className="steps" aria-hidden>
@@ -115,26 +120,26 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
 
         {step === 0 && (
           <div className="form-grid">
-            <Field label="Nombre del equipo *" className="span-all">
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej.: Alevín A" autoFocus />
+            <Field label={t('Nombre del equipo *')} className="span-all">
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('Ej.: Alevín A')} autoFocus />
             </Field>
-            <Field label="Club (opcional)">
-              <input className="input" value={clubName} onChange={(e) => setClub(e.target.value)} placeholder="Ej.: CD Barrio" />
+            <Field label={t('Club (opcional)')}>
+              <input className="input" value={clubName} onChange={(e) => setClub(e.target.value)} placeholder={t('Ej.: CD Barrio')} />
             </Field>
-            <Field label="Categoría">
+            <Field label={t('Categoría')}>
               <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
                 {CATEGORIES.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>
             </Field>
-            <Field label="Tu nombre (entrenador)">
-              <input className="input" value={coachName} onChange={(e) => setCoach(e.target.value)} placeholder="Opcional" />
+            <Field label={t('Tu nombre (entrenador)')}>
+              <input className="input" value={coachName} onChange={(e) => setCoach(e.target.value)} placeholder={t('Opcional')} />
             </Field>
-            <Field label="Colores del equipo">
+            <Field label={t('Colores del equipo')}>
               <div className="row">
-                <input className="color-input" type="color" value={primary} onChange={(e) => setPrimary(e.target.value)} aria-label="Color principal" />
-                <input className="color-input" type="color" value={secondary} onChange={(e) => setSecondary(e.target.value)} aria-label="Color secundario" />
+                <input className="color-input" type="color" value={primary} onChange={(e) => setPrimary(e.target.value)} aria-label={t('Color principal')} />
+                <input className="color-input" type="color" value={secondary} onChange={(e) => setSecondary(e.target.value)} aria-label={t('Color secundario')} />
               </div>
             </Field>
           </div>
@@ -142,11 +147,11 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
 
         {step === 1 && (
           <div className="form-grid">
-            <Field label="Temporada">
+            <Field label={t('Temporada')}>
               <input className="input" value={seasonName} onChange={(e) => setSeasonName(e.target.value)} />
             </Field>
             {existingTeam && (
-              <Field label="Categoría">
+              <Field label={t('Categoría')}>
                 <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
                   {CATEGORIES.map((c) => (
                     <option key={c}>{c}</option>
@@ -154,17 +159,17 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
                 </select>
               </Field>
             )}
-            <Field label="Inicio">
+            <Field label={t('Inicio')}>
               <input className="input" type="date" value={startDate} onChange={(e) => setStart(e.target.value)} />
             </Field>
-            <Field label="Final">
+            <Field label={t('Final')}>
               <input className="input" type="date" value={endDate} onChange={(e) => setEnd(e.target.value)} />
             </Field>
-            <Field label="Competiciones" hint="Separadas por comas" className="span-all">
-              <input className="input" value={competitions} onChange={(e) => setCompetitions(e.target.value)} placeholder="Liga, Copa…" />
+            <Field label={t('Competiciones')} hint={t('Separadas por comas')} className="span-all">
+              <input className="input" value={competitions} onChange={(e) => setCompetitions(e.target.value)} placeholder={t('Liga, Copa…')} />
             </Field>
-            <Field label="Instalación habitual" className="span-all">
-              <input className="input" value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="Campo municipal" />
+            <Field label={t('Instalación habitual')} className="span-all">
+              <input className="input" value={venue} onChange={(e) => setVenue(e.target.value)} placeholder={t('Campo municipal')} />
             </Field>
           </div>
         )}
@@ -172,9 +177,7 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
         {step === 2 && (
           <>
             <p className="muted small">
-              Elige los días habituales. La app generará los entrenamientos de toda la temporada; después podrás mover, cancelar o añadir sesiones
-              sueltas.
-            </p>
+              {t('Elige los días habituales. La app generará los entrenamientos de toda la temporada; después podrás mover, cancelar o añadir sesiones sueltas.')}</p>
             <SlotEditor slots={slots} onChange={setSlots} venues={venue ? [venue] : []} />
           </>
         )}
@@ -184,37 +187,34 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
             <Toggle
               checked={seed}
               onChange={setSeed}
-              label="Añadir la biblioteca inicial de ejercicios"
-              hint="66 ejercicios habituales con diagrama editable (calentamiento, rondos, finalización, defensa, estrategia…). Puedes editarlos o borrarlos."
+              label={t('Añadir la biblioteca inicial de ejercicios')}
+              hint={t('66 ejercicios habituales con diagrama editable (calentamiento, rondos, finalización, defensa, estrategia…). Puedes editarlos o borrarlos.')}
             />
             <p className="muted small">
               {cloud
-                ? 'Tus datos se guardan en tu cuenta y se sincronizan entre tus dispositivos; también puedes trabajar sin conexión. '
-                : 'Tus datos se guardan en este dispositivo. '}
-              Desde <strong>Más → Datos y copias</strong> puedes exportar una copia de seguridad en cualquier momento.
-            </p>
+                ? t('Tus datos se guardan en tu cuenta y se sincronizan entre tus dispositivos; también puedes trabajar sin conexión. ')
+                : t('Tus datos se guardan en este dispositivo. ')}
+              {t('Desde')}{' '}<strong>{t('Más → Datos y copias')}</strong> {t('puedes exportar una copia de seguridad en cualquier momento.')}</p>
           </>
         )}
 
         <div className="row between" style={{ marginTop: 8 }}>
           {idx > 0 ? (
             <button className="btn ghost" onClick={() => setStep(step - 1)}>
-              <Icon name="left" /> Atrás
-            </button>
+              <Icon name="left" /> {t('Atrás')}</button>
           ) : onCancel ? (
             <button className="btn ghost" onClick={onCancel}>
-              Cancelar
-            </button>
+              {t('Cancelar')}</button>
           ) : (
             <span />
           )}
           {step < last ? (
-            <button className="btn primary" onClick={() => (step === 0 && !name.trim() ? ui.toast('Escribe el nombre del equipo') : setStep(step + 1))}>
-              Siguiente <Icon name="right" />
+            <button className="btn primary" onClick={() => (step === 0 && !name.trim() ? ui.toast(t('Escribe el nombre del equipo')) : setStep(step + 1))}>
+              {t('Siguiente')}{' '}<Icon name="right" />
             </button>
           ) : (
             <button className="btn primary" disabled={busy} onClick={finish}>
-              <Icon name="check" /> {busy ? 'Creando…' : 'Empezar'}
+              <Icon name="check" /> {busy ? t('Creando…') : t('Empezar')}
             </button>
           )}
         </div>
@@ -223,17 +223,17 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
         <div className="stack" style={{ alignItems: 'center', marginTop: 16 }}>
           {cloud && (
             <div className="row" style={{ justifyContent: 'center' }}>
-              <span className="muted small">¿Te ha invitado otro entrenador?</span>
+              <span className="muted small">{t('¿Te ha invitado otro entrenador?')}</span>
               <JoinTeamButton className="btn ghost" />
             </div>
           )}
           <div className="row" style={{ justifyContent: 'center' }}>
-            <span className="muted small">¿Ya tienes una copia de seguridad?</span>
+            <span className="muted small">{t('¿Ya tienes una copia de seguridad?')}</span>
             <ImportBackupButton />
           </div>
           {cloud && (
             <button className="link small" onClick={() => backend().auth.signOut()}>
-              Cerrar sesión ({backend().auth.current()?.email ?? backend().auth.current()?.name})
+              {t('Cerrar sesión (')}{backend().auth.current()?.email ?? backend().auth.current()?.name})
             </button>
           )}
         </div>

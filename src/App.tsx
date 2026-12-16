@@ -23,16 +23,17 @@ import { StatsPage } from './pages/more/StatsPage';
 import { HistoryPage } from './pages/more/HistoryPage';
 import { WeeklyPlanPage } from './pages/more/WeeklyPlanPage';
 import { DataPage } from './pages/more/DataPage';
+import { t } from './i18n';
 
 // El editor gráfico se carga bajo demanda (incluye el exportador de vídeo).
 const BoardEditor = lazy(() => import('./board/editor/BoardEditor'));
 
 const NAV = [
-  { to: '/', label: 'Hoy', icon: 'today', end: true },
-  { to: '/calendario', label: 'Calendario', icon: 'calendar' },
-  { to: '/equipo', label: 'Equipo', icon: 'users' },
-  { to: '/preparacion', label: 'Preparación', icon: 'board' },
-  { to: '/mas', label: 'Más', icon: 'more' },
+  { to: '/', label: t('Hoy'), icon: 'today', end: true },
+  { to: '/calendario', label: t('Calendario'), icon: 'calendar' },
+  { to: '/equipo', label: t('Equipo'), icon: 'users' },
+  { to: '/preparacion', label: t('Preparación'), icon: 'board' },
+  { to: '/mas', label: t('Más'), icon: 'more' },
 ];
 
 function Shell({ teamName, season }: { teamName: string; season: string }) {
@@ -40,7 +41,7 @@ function Shell({ teamName, season }: { teamName: string; season: string }) {
   const fullscreen = loc.pathname.startsWith('/pizarra/');
   if (fullscreen) {
     return (
-      <Suspense fallback={<div className="empty">Cargando pizarra…</div>}>
+      <Suspense fallback={<div className="empty">{t('Cargando pizarra…')}</div>}>
         <Routes>
           <Route path="/pizarra/:id" element={<BoardEditor />} />
         </Routes>
@@ -49,7 +50,7 @@ function Shell({ teamName, season }: { teamName: string; season: string }) {
   }
   return (
     <div className="app">
-      <nav className="nav" aria-label="Navegación principal">
+      <nav className="nav" aria-label={t('Navegación principal')}>
         <div className="nav-brand">
           <img src="./icon.svg" alt="" />
           <div>
@@ -105,9 +106,8 @@ function TeamRoot({ user }: { user: StoreUser }) {
     if (r.me.permissions.manageSettings) return <Setup existingTeam={r.team} />;
     return (
       <div className="wizard">
-        <Empty icon="calendar" title={`${r.team.name} aún no tiene temporada`}>
-          Cuando el entrenador principal la configure, aparecerá aquí.
-        </Empty>
+        <Empty icon="calendar" title={t('{name} aún no tiene temporada', { name: r.team.name })}>
+          {t('Cuando el entrenador principal la configure, aparecerá aquí.')}</Empty>
       </div>
     );
   }
@@ -126,7 +126,7 @@ function WriteErrors() {
       onWriteError((e) => {
         console.error(e);
         const code = (e as { code?: string })?.code;
-        ui.toast(code === 'permission-denied' ? 'No tienes permiso para ese cambio: no se ha guardado.' : 'No se pudo guardar un cambio en la nube.');
+        ui.toast(code === 'permission-denied' ? t('No tienes permiso para ese cambio: no se ha guardado.') : t('No se pudo guardar un cambio en la nube.'));
       }),
     [ui],
   );
@@ -135,7 +135,7 @@ function WriteErrors() {
 
 function Loading() {
   return (
-    <div className="boot" role="status" aria-label="Cargando">
+    <div className="boot" role="status" aria-label={t('Cargando')}>
       <img src="./icon.svg" alt="" />
     </div>
   );

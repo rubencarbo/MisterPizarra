@@ -3,10 +3,11 @@ import type { CalendarEvent, Player } from '../domain/types';
 import { EVENT_TYPE_ICON, EVENT_TYPE_LABELS, MATCH_STATUS_LABELS } from '../domain/defaults';
 import { Icon } from '../ui/Icon';
 import { svgDataUrl } from '../board/render-svg';
+import { t, tData } from '../i18n';
 
 export function eventTitle(e: CalendarEvent): string {
-  if (e.type === 'match' && e.match) return `${e.match.home ? '' : '@ '}${e.match.opponent || 'Rival por definir'}`;
-  return e.title || EVENT_TYPE_LABELS[e.type];
+  if (e.type === 'match' && e.match) return `${e.match.home ? '' : '@ '}${e.match.opponent || t('Rival por definir')}`;
+  return e.title ? tData(e.title) : EVENT_TYPE_LABELS[e.type];
 }
 
 export function timeRange(e: Pick<CalendarEvent, 'start' | 'end'>): string {

@@ -76,3 +76,21 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
 - Reglas de Firestore con `@firebase/rules-unit-testing` contra el emulador.
 - Recorridos de extremo a extremo con Playwright durante el desarrollo, en modo
   local y con dos usuarios contra los emuladores de Auth y Firestore.
+
+## Idiomas (castellano y catalán)
+
+- Los textos se escriben en castellano en el código y se marcan con `t('…')`
+  (`tn()` para singular/plural, `msg()` para constantes que se traducen al
+  usarlas). El catalán está en `src/i18n/ca.ts`, con el texto castellano como
+  clave; si faltara una traducción se vería el castellano.
+- El contenido largo de la biblioteca inicial (66 ejercicios y 5 tácticas) va
+  aparte, por clave de ejercicio, en `src/i18n/ca-content.ts`.
+- La app vuelve a cargarse al cambiar de idioma, así que las constantes de
+  módulo y los formatos de fecha (date-fns con locale `ca`, con «d’abril»)
+  se resuelven al cargar. La demo cambia de idioma en caliente.
+- Los datos que crea la app (categorías, posiciones, funciones, títulos por
+  defecto) se guardan en el idioma de quien los crea. Las funciones del cuerpo
+  técnico se comparan en los dos idiomas para calcular permisos, y los títulos
+  y funciones por defecto se muestran en el idioma activo (`tData`).
+- `tests/i18n.test.ts` extrae todos los textos marcados del código y falla si
+  alguno no tiene traducción o si una traducción pierde una variable `{…}`.

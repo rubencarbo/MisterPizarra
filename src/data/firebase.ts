@@ -43,9 +43,10 @@ import {
 import type { Invite, Team } from '../domain/types';
 import { chunk, clean, docId, teamInfo, type Col, type Cond, type DataStore, type Op, type StoreUser } from './store';
 import { reportWriteError, type AuthApi, type Backend, type FirebaseEnv, type InviteApi } from './backend';
+import { t } from '../i18n';
 
 const toUser = (u: User | null): StoreUser | null =>
-  u ? { uid: u.uid, name: u.displayName || u.email?.split('@')[0] || 'Entrenador', email: u.email ?? undefined } : null;
+  u ? { uid: u.uid, name: u.displayName || u.email?.split('@')[0] || t('Entrenador'), email: u.email ?? undefined } : null;
 
 /**
  * Firestore como backend. Estructura:

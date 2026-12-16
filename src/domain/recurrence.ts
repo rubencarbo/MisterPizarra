@@ -14,6 +14,7 @@
 import type { CalendarEvent, ISODate, Season, TrainingSlot } from './types';
 import { addDaysISO, eachDay, weekdayOf } from './dates';
 import { uid } from './id';
+import { t } from '../i18n';
 
 export type ChangeScope = 'one' | 'future' | 'all';
 
@@ -46,7 +47,7 @@ export function makeTrainingEvent(season: Season, slot: TrainingSlot, date: ISOD
     teamId: season.teamId,
     seasonId: season.id,
     type: 'training',
-    title: 'Entrenamiento',
+    title: t('Entrenamiento'),
     date,
     start: slot.start,
     end: slot.end,

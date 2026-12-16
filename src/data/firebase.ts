@@ -19,6 +19,7 @@ import {
   where,
   writeBatch,
   type Firestore,
+  type FirestoreError,
   type WriteBatch,
 } from 'firebase/firestore';
 import {
@@ -57,6 +58,48 @@ const toUser = (u: User | null): StoreUser | null =>
  * vestuario): las escrituras se aplican al momento en local y se envían al
  * servidor cuando vuelve la red.
  */
+/**
+ * Escucha que se rehace si el servidor la rechaza por permisos. Ocurre justo
+ * después de crear un equipo o de unirse a él: la caché local ya muestra el
+ * equipo (escritura pendiente) y la app empieza a leer sus colecciones antes
+ * de que el servidor haya confirmado la escritura de la que dependen las
+ * reglas. Firestore cancela una escucha rechazada, así que se vuelve a abrir
+ * con espera creciente; solo si sigue fallando se avisa con `onError`.
+ */
+const RETRY_DELAYS = [300, 800, 2000, 5000];
+
+function resilient<T>(
+  listen: (next: (v: T) => void, fail: (e: FirestoreError) => void) => () => void,
+  cb: (v: T) => void,
+  onError?: (e: unknown) => void,
+): () => void {
+  let stop: (() => void) | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let attempt = 0;
+  let closed = false;
+  const open = () => {
+    stop = listen(
+      (v) => {
+        attempt = 0;
+        cb(v);
+      },
+      (e) => {
+        stop = null;
+        if (closed) return;
+        if (e.code === 'permission-denied' && attempt < RETRY_DELAYS.length) {
+          timer = setTimeout(open, RETRY_DELAYS[attempt++]);
+        } else onError?.(e);
+      },
+    );
+  };
+  open();
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    stop?.();
+  };
+}
+
 export class CloudStore implements DataStore {
   readonly mode = 'cloud' as const;
 
@@ -87,11 +130,15 @@ export class CloudStore implements DataStore {
   }
 
   watch<T>(teamId: string, col: Col, conds: Cond[], cb: (rows: T[]) => void, onError?: (e: unknown) => void) {
-    return onSnapshot(this.q(teamId, col, conds), (s) => cb(s.docs.map((d) => d.data() as T)), onError);
+    return resilient((next, fail) => onSnapshot(this.q(teamId, col, conds), (s) => next(s.docs.map((d) => d.data() as T)), fail), cb, onError);
   }
 
   watchDoc<T>(teamId: string, col: Col, id: string, cb: (row: T | undefined) => void, onError?: (e: unknown) => void) {
-    return onSnapshot(doc(this.coll(teamId, col), id), (s) => cb(s.exists() ? (s.data() as T) : undefined), onError);
+    return resilient(
+      (next, fail) => onSnapshot(doc(this.coll(teamId, col), id), (s) => next(s.exists() ? (s.data() as T) : undefined), fail),
+      cb,
+      onError,
+    );
   }
 
   async get<T>(teamId: string, col: Col, id: string): Promise<T | undefined> {

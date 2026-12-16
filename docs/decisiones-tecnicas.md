@@ -1,0 +1,78 @@
+# Decisiones técnicas
+
+Resumen de las decisiones de ingeniería que la especificación deja abiertas, con
+el motivo de cada una. Criterio general: presupuesto cero, código abierto y que
+funcione bien en un móvil en la banda del campo, sin cobertura.
+
+## Interfaz: React + TypeScript + Vite, sin librería de componentes
+
+- React 19 y TypeScript estricto; Vite para desarrollo y compilación.
+- `HashRouter`: la app se puede servir como archivos estáticos en cualquier
+  sitio (Firebase Hosting, GitHub Pages, un USB) sin configurar el servidor.
+- Estilos propios en un único `styles.css` con variables CSS (tema claro y
+  oscuro). Una librería de componentes añadiría peso y costaría adaptarla a
+  pantallas táctiles de 44 px mínimo.
+
+## Backend: Firebase (Auth + Firestore), con modo local de respaldo
+
+- **Firebase Auth** (Google y correo) y **Cloud Firestore** caben en el plan
+  gratuito Spark para el volumen de un equipo o un club pequeño.
+- Firestore con **caché persistente en IndexedDB y varias pestañas**: lectura y
+  escritura sin conexión, sincronización automática al recuperarla. Las
+  escrituras no esperan al servidor (la interfaz responde al instante). Si el
+  servidor rechaza una escritura más tarde, se avisa con un mensaje.
+- **Modelo de datos por equipo**: `teams/{id}` con los miembros y sus permisos,
+  y subcolecciones (`events`, `players`, `boards`…). Así las reglas de seguridad
+  solo tienen que leer un documento para decidir.
+- **Solo consultas de igualdad** (`==`, `in`, `array-contains`): no hace falta
+  crear índices compuestos y el despliegue queda en un comando.
+- **Reglas de seguridad** (`firestore.rules`) con permisos por función: ver
+  jugadores, editar calendario, gestionar el equipo… Al unirse con un código de
+  invitación solo se puede escribir exactamente lo que dice la invitación. Están
+  cubiertas por pruebas con el emulador (`npm run test:rules`).
+- Si una escucha se abre justo después de crear un equipo o unirse a él, el
+  servidor puede rechazarla porque aún no tiene la escritura de la que dependen
+  las reglas. La escucha se reintenta con espera creciente antes de dar error.
+- **Una sola interfaz `DataStore`** con dos implementaciones: Firestore y
+  IndexedDB (Dexie). Sin variables de Firebase la app funciona entera en modo
+  local, útil para probar, para entrenadores sin cuenta y para las pruebas
+  automáticas. Firebase se descarga bajo demanda, así que el modo local no lo
+  paga.
+- Copias de seguridad en JSON con versión de formato. Al importarlas se crea un
+  equipo nuevo, sin sobrescribir el existente.
+
+## Pizarra: motor propio en vez de Konva/Fabric
+
+- Modelo en **metros** sobre un campo de 105 × 68. Es independiente de la
+  pantalla, de la orientación (horizontal o vertical) y de la vista (campo
+  completo, medio campo, área…).
+- Tubería **modelo → primitivas de escena → renderizador**. Hay dos
+  renderizadores: Canvas 2D (editor y exportación) y SVG (miniaturas e
+  impresión). Lo que se ve, lo que se exporta y lo que se imprime es idéntico.
+- Animación por **momentos (keyframes)**: cada objeto guarda solo las
+  propiedades que cambian en cada momento, con duración y pausa por momento.
+- Konva o Fabric habrían resuelto el dibujo, pero no la animación por momentos,
+  las dos salidas (Canvas y SVG) ni la exportación de vídeo fotograma a
+  fotograma, y habrían añadido una dependencia grande.
+- Interacción con Pointer Events (ratón, dedo y lápiz), deshacer y rehacer,
+  copiar y pegar, grupos, bloqueo, capas, alineación y ajuste a la cuadrícula.
+  Hay borrador local ante cierres inesperados y guardado automático con espera
+  de ~1 s.
+
+## Exportación de vídeo: Mediabunny + WebCodecs
+
+- **Mediabunny** (código abierto) codifica con WebCodecs fotograma a fotograma,
+  más rápido que el tiempo real y sin perder fotogramas: H.264 en MP4 si el
+  navegador lo admite, VP9/VP8 en WebM si no.
+- Si WebCodecs no está disponible, se graba el lienzo en tiempo real con
+  `MediaRecorder` como alternativa.
+- Se carga bajo demanda solo al exportar.
+
+## Pruebas
+
+- **Vitest** para el dominio (recurrencia y cambios de pauta), el motor de
+  pizarra, los ejercicios predefinidos y la capa de datos (sobre IndexedDB
+  simulado).
+- Reglas de Firestore con `@firebase/rules-unit-testing` contra el emulador.
+- Recorridos de extremo a extremo con Playwright durante el desarrollo, en modo
+  local y con dos usuarios contra los emuladores de Auth y Firestore.

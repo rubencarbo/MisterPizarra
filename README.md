@@ -1,0 +1,117 @@
+# Mister Pizarra
+
+Aplicación web para entrenadores de fútbol: temporada y calendario, plantilla,
+asistencia y convocatorias, sesiones de entrenamiento, biblioteca de ejercicios
+(66 predefinidos con diagrama) y una **pizarra táctica animable** que exporta a
+imagen PNG y a vídeo.
+
+Funciona en móvil, tableta y ordenador, también sin conexión. No requiere ningún
+servicio de pago: con Firebase basta el plan gratuito (Spark), y sin Firebase la
+app funciona en modo local (solo en ese dispositivo).
+
+La especificación funcional está en [`docs/especificacion-funcional.md`](docs/especificacion-funcional.md)
+y las decisiones técnicas en [`docs/decisiones-tecnicas.md`](docs/decisiones-tecnicas.md).
+
+## Puesta en marcha rápida (modo local)
+
+Requisitos: Node 22 o superior.
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+```
+
+Sin variables de Firebase, los datos se guardan en el navegador (IndexedDB) y no
+hay cuentas. Sirve para probar o para quien entrena solo con un dispositivo
+(conviene descargar copias de seguridad desde **Más → Datos y copias de seguridad**).
+
+## Firebase como backend
+
+Con Firebase cada entrenador inicia sesión (Google o correo y contraseña), los
+datos se sincronizan entre dispositivos y el cuerpo técnico comparte el equipo
+mediante códigos de invitación, con permisos por función. Firestore guarda una
+copia local, así que la app sigue funcionando sin cobertura y sincroniza al
+volver la conexión.
+
+### 1. Crear el proyecto (una vez)
+
+1. Entra en <https://console.firebase.google.com> y crea un proyecto (plan
+   **Spark**, gratuito; Google Analytics no hace falta).
+2. **Authentication → Método de inicio de sesión**: activa *Google* y
+   *Correo electrónico/contraseña*.
+3. **Firestore Database → Crear base de datos**: modo *producción*, en una
+   región europea (p. ej. `eur3` o `europe-southwest1`).
+4. **Configuración del proyecto → Tus apps → Web (`</>`)**: registra una app web
+   y copia los valores de `firebaseConfig`.
+
+### 2. Configurar la app
+
+```bash
+cp .env.example .env.local
+# rellena VITE_FIREBASE_API_KEY, _AUTH_DOMAIN, _PROJECT_ID, _APP_ID y _MESSAGING_SENDER_ID
+```
+
+Estos valores no son secretos: identifican el proyecto y acaban en el código que
+descarga el navegador. Lo que protege los datos son las **reglas de seguridad**
+de `firestore.rules`.
+
+### 3. Publicar las reglas y la web
+
+```bash
+npx firebase login
+npx firebase use --add          # elige tu proyecto
+npx firebase deploy --only firestore   # reglas (imprescindible)
+npm run deploy                  # compila y publica en Firebase Hosting + reglas
+```
+
+La web quedará en `https://<proyecto>.web.app`. Si la publicas en otro dominio,
+añádelo en **Authentication → Configuración → Dominios autorizados** para que
+funcione el inicio de sesión con Google.
+
+### Emuladores (desarrollo sin tocar la nube)
+
+Requiere Java 21 o superior.
+
+```bash
+npm run emulators       # Auth (9099) y Firestore (8080)
+npm run dev:emulators   # la app contra los emuladores
+npm run test:rules      # pruebas de las reglas de seguridad
+```
+
+## Scripts
+
+| Script | Qué hace |
+| --- | --- |
+| `npm run dev` | Servidor de desarrollo |
+| `npm run build` | Comprobación de tipos y compilación a `dist/` |
+| `npm test` | Pruebas unitarias (recurrencia, pizarra, datos, ejercicios) |
+| `npm run test:rules` | Pruebas de las reglas de Firestore con el emulador |
+| `npm run demo` / `build:demo` | Demo independiente del visor/editor de pizarra |
+| `npm run deploy` | Compila y publica Hosting y reglas en Firebase |
+
+## Estructura
+
+```
+src/
+  domain/      tipos, fechas, recurrencia de entrenamientos, ejercicios predefinidos
+  board/       motor de pizarra: modelo, geometría, animación, render Canvas/SVG,
+               interacción (view.ts), operaciones, exportación PNG/vídeo
+  board/editor editor de pizarra a pantalla completa (React)
+  data/        capa de datos: interfaz DataStore con dos implementaciones
+               (firebase.ts = Firestore, local.ts = IndexedDB), repo.ts con las
+               operaciones de negocio, autenticación e invitaciones
+  state/       equipo activo, temporada y permisos; consultas reactivas
+  pages/       pantallas: Hoy, Calendario, Equipo, Preparación, Más
+  ui/          componentes comunes, iconos
+firestore.rules  reglas de seguridad por equipo y por función
+tests/         Vitest (+ emulador para las reglas)
+demo/          demo de la pizarra publicada como artefacto
+```
+
+## Privacidad
+
+Los datos de jugadores (muchos menores) se limitan a lo necesario para entrenar.
+No hay valoraciones ni rankings. Solo los miembros del equipo pueden leer sus
+datos, y los de jugadores solo quien tenga el permiso de verlos. Desde
+**Más → Datos y copias de seguridad** se puede exportar todo, y desde
+**Más → Ajustes del equipo** el propietario puede borrar el equipo por completo.

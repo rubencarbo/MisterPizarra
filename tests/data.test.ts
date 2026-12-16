@@ -131,7 +131,7 @@ describe('repositorio sobre el almacén local', () => {
 
   it('borrar un jugador elimina sus registros y se puede deshacer', async () => {
     const id = await createTeam(input());
-    const p = newPlayer(id, { firstName: 'Leo', dorsal: 10 });
+    const p = newPlayer(id, { firstName: 'Leo', number: 10 });
     await put('players', p);
     const [ev] = await store().list<CalendarEvent>(id, 'events');
     await put('attendance', { eventId: ev.id, playerId: p.id, teamId: id, date: ev.date, status: 'present', updatedAt: 1 } as Attendance);

@@ -1,0 +1,959 @@
+/**
+ * BoardView: lienzo interactivo del motor gráfico común.
+ *
+ * Es independiente del framework de interfaz: lo usan el editor de la app
+ * (React) y la demostración. Se encarga de dibujar, de la cámara (zoom y
+ * desplazamiento, también con gestos), de las herramientas de edición, del
+ * historial (deshacer/rehacer) y de la reproducción de animaciones.
+ */
+import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
+import { isPlaced } from './model';
+import { fitCamera, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, tokenRadius } from './geometry';
+import { buildScene, type SceneItem } from './scene';
+import { drawScene } from './render-canvas';
+import { hitTest, itemsInRect, orientedBounds } from './hit';
+import { frameState, frameTime, playStateAt, timeline, totalDuration, type PlayState } from './animation';
+import { makeBall, makeEquipment, makeFreehand, makeLine, makePlayer, makeText, makeZone } from './factory';
+import {
+  addObjects,
+  cloneObjects,
+  deleteObjects,
+  duplicateObjects,
+  expandGroups,
+  getObj,
+  insertFrame,
+  moveFrom,
+  removeFrame,
+  updateObject,
+  updateObjects,
+} from './ops';
+
+export type Tool =
+  | 'select'
+  | 'pan'
+  | 'erase'
+  | 'draw'
+  | 'text'
+  | 'ball'
+  | `player:${TeamSide}`
+  | `gk:${TeamSide}`
+  | `eq:${EquipmentKind}`
+  | `line:${LineKind}`
+  | 'zone:rect'
+  | 'zone:ellipse';
+
+export interface DrawStyle {
+  color: string;
+  width: number;
+  dash: 'solid' | 'dashed' | 'dotted';
+  arrow: boolean;
+}
+
+type HandleKind = 'from' | 'to' | 'mid' | 'nw' | 'ne' | 'sw' | 'se';
+interface Handle {
+  id: string;
+  kind: HandleKind;
+  at: Pt; // mundo
+}
+
+type Op =
+  | { k: 'move'; base: BoardDoc; start: Pt; ids: string[]; primaryStart?: Pt; moved: boolean }
+  | { k: 'pan'; startScreen: Pt; startPan: Pt; moved: boolean; tapId?: string | null }
+  | { k: 'marquee'; start: Pt; cur: Pt; baseSel: string[] }
+  | { k: 'line'; kind: LineKind; from: Anchor; cur: Pt }
+  | { k: 'zone'; shape: 'rect' | 'ellipse'; start: Pt; cur: Pt }
+  | { k: 'draw'; pts: number[] }
+  | { k: 'handle'; base: BoardDoc; h: Handle }
+  | { k: 'erase'; base: BoardDoc }
+  | { k: 'pinch'; d0: number; mid0: Pt; zoom0: number; pan0: Pt };
+
+export interface BoardViewOptions {
+  editable?: boolean;
+  /** Se llama tras cada cambio confirmado (para guardar). */
+  onCommit?: (doc: BoardDoc) => void;
+  /** Doble toque sobre un objeto con texto (jugador o texto). */
+  onEditRequest?: (id: string) => void;
+  loop?: boolean;
+}
+
+const MAX_HISTORY = 200;
+let clipboard: BoardObject[] = [];
+
+export class BoardView {
+  readonly canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private ro: ResizeObserver;
+  private width = 0;
+  private height = 0;
+  private dpr = 1;
+  private raf = 0;
+  private listeners = new Set<() => void>();
+  private pointers = new Map<number, Pt>();
+  private op: Op | null = null;
+  private opBase: BoardDoc | null = null;
+  private lastTap = { t: 0, id: '' as string | null };
+  private scene: SceneItem[] = [];
+  private cam!: Camera;
+  private playStart = 0;
+  private playFrom = 0;
+
+  doc: BoardDoc;
+  editable: boolean;
+  tool: Tool = 'select';
+  style: DrawStyle = { color: '#facc15', width: 0.35, dash: 'solid', arrow: false };
+  selection: string[] = [];
+  frameIndex = 0;
+  zoom = 1;
+  pan: Pt = { x: 0, y: 0 };
+  playing = false;
+  time = 0;
+  speed = 1;
+  trails = true;
+  ghosts = true;
+  loop: boolean;
+  past: BoardDoc[] = [];
+  future: BoardDoc[] = [];
+
+  constructor(
+    private container: HTMLElement,
+    doc: BoardDoc,
+    private opts: BoardViewOptions = {},
+  ) {
+    this.doc = doc;
+    this.editable = !!opts.editable;
+    this.loop = !!opts.loop;
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'board-canvas';
+    this.canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;outline:none';
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role', 'img');
+    this.canvas.setAttribute('aria-label', 'Pizarra: ' + doc.name);
+    container.appendChild(this.canvas);
+    this.ctx = this.canvas.getContext('2d')!;
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(container);
+    this.canvas.addEventListener('pointerdown', this.onDown);
+    this.canvas.addEventListener('pointermove', this.onMove);
+    this.canvas.addEventListener('pointerup', this.onUp);
+    this.canvas.addEventListener('pointercancel', this.onCancel);
+    this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.resize();
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    this.canvas.remove();
+    this.listeners.clear();
+  }
+
+  // ------------------------------------------------------------------ estado
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit() {
+    for (const l of this.listeners) l();
+  }
+
+  get canUndo() {
+    return this.past.length > 0;
+  }
+  get canRedo() {
+    return this.future.length > 0;
+  }
+  get duration() {
+    return totalDuration(this.doc.frames);
+  }
+  get state(): PlayState {
+    return this.playing ? playStateAt(this.doc.frames, this.time) : frameState(this.frameIndex);
+  }
+  get selected(): BoardObject[] {
+    return this.doc.objects.filter((o) => this.selection.includes(o.id));
+  }
+
+  /** Sustituye el documento (p. ej. al abrir otro). */
+  setDoc(doc: BoardDoc, resetHistory = true) {
+    this.pause();
+    this.doc = doc;
+    if (resetHistory) {
+      this.past = [];
+      this.future = [];
+      this.zoom = 1;
+      this.pan = { x: 0, y: 0 };
+    }
+    this.frameIndex = Math.min(this.frameIndex, doc.frames.length - 1);
+    if (resetHistory) this.frameIndex = 0;
+    this.time = frameTime(doc.frames, this.frameIndex);
+    this.selection = this.selection.filter((id) => doc.objects.some((o) => o.id === id));
+    this.canvas.setAttribute('aria-label', 'Pizarra: ' + doc.name);
+    this.invalidate();
+    this.emit();
+  }
+
+  setEditable(v: boolean) {
+    this.editable = v;
+    if (!v) {
+      this.selection = [];
+      this.tool = 'select';
+    }
+    this.invalidate();
+    this.emit();
+  }
+
+  setTool(t: Tool) {
+    this.tool = t;
+    if (t !== 'select') this.selection = [];
+    this.updateCursor();
+    this.invalidate();
+    this.emit();
+  }
+
+  setStyle(patch: Partial<DrawStyle>) {
+    this.style = { ...this.style, ...patch };
+    this.emit();
+  }
+
+  select(ids: string[]) {
+    this.selection = expandGroups(this.doc, ids);
+    this.invalidate();
+    this.emit();
+  }
+
+  /** Aplica un cambio confirmado (entra en el historial). */
+  mutate(fn: (d: BoardDoc) => BoardDoc) {
+    const before = this.doc;
+    const next = fn(before);
+    if (next === before) return;
+    this.pushHistory(before);
+    this.doc = next;
+    this.afterChange();
+  }
+
+  private pushHistory(before: BoardDoc) {
+    this.past.push(before);
+    if (this.past.length > MAX_HISTORY) this.past.shift();
+    this.future = [];
+  }
+
+  private afterChange() {
+    this.frameIndex = Math.min(this.frameIndex, this.doc.frames.length - 1);
+    this.selection = this.selection.filter((id) => this.doc.objects.some((o) => o.id === id));
+    this.opts.onCommit?.(this.doc);
+    this.invalidate();
+    this.emit();
+  }
+
+  undo() {
+    const prev = this.past.pop();
+    if (!prev) return;
+    this.future.push(this.doc);
+    this.doc = prev;
+    this.afterChange();
+  }
+
+  redo() {
+    const next = this.future.pop();
+    if (!next) return;
+    this.past.push(this.doc);
+    this.doc = next;
+    this.afterChange();
+  }
+
+  // ------------------------------------------------------------------ acciones
+
+  deleteSelection() {
+    if (!this.selection.length) return;
+    const ids = this.selection;
+    this.selection = [];
+    this.mutate((d) => deleteObjects(d, ids));
+  }
+
+  duplicateSelection() {
+    if (!this.selection.length) return;
+    const r = duplicateObjects(this.doc, this.selection, { x: 2, y: 2 });
+    this.mutate(() => r.doc);
+    this.select(r.ids);
+  }
+
+  copy() {
+    clipboard = structuredClone(this.selected);
+  }
+
+  paste() {
+    if (!clipboard.length) return;
+    const { objects, newIds } = cloneObjects(clipboard, { x: 2, y: 2 });
+    clipboard = structuredClone(objects);
+    this.mutate((d) => addObjects(d, objects));
+    this.select(newIds);
+  }
+
+  updateSelected(fn: (o: BoardObject) => BoardObject) {
+    if (!this.selection.length) return;
+    this.mutate((d) => updateObjects(d, this.selection, fn));
+  }
+
+  update<T extends BoardObject>(id: string, patch: Partial<T>) {
+    this.mutate((d) => updateObject<T>(d, id, patch));
+  }
+
+  nudge(dx: number, dy: number) {
+    const ids = this.selection;
+    if (!ids.length) return;
+    this.mutate((d) => moveFrom(d, ids, { x: dx, y: dy }, this.frameIndex));
+  }
+
+  addFrame() {
+    const r = insertFrame(this.doc, this.frameIndex);
+    this.mutate(() => r.doc);
+    this.setFrame(r.index);
+  }
+
+  deleteFrame(index = this.frameIndex) {
+    if (this.doc.frames.length <= 1) return;
+    this.mutate((d) => removeFrame(d, index));
+    this.setFrame(Math.max(0, index - 1));
+  }
+
+  // ------------------------------------------------------------------ animación
+
+  setFrame(i: number) {
+    this.pause();
+    this.frameIndex = Math.max(0, Math.min(i, this.doc.frames.length - 1));
+    this.time = frameTime(this.doc.frames, this.frameIndex);
+    this.invalidate();
+    this.emit();
+  }
+
+  play() {
+    if (this.doc.frames.length < 2) return;
+    if (this.time >= this.duration - 0.001) this.time = 0;
+    this.playing = true;
+    this.selection = [];
+    this.playStart = performance.now();
+    this.playFrom = this.time;
+    this.tick();
+    this.emit();
+  }
+
+  pause() {
+    if (!this.playing) return;
+    this.playing = false;
+    const st = playStateAt(this.doc.frames, this.time);
+    this.frameIndex = st.alpha > 0.5 ? st.to : st.from;
+    this.invalidate();
+    this.emit();
+  }
+
+  toggle() {
+    if (this.playing) this.pause();
+    else this.play();
+  }
+
+  restart() {
+    this.pause();
+    this.setFrame(0);
+  }
+
+  step(delta: number) {
+    this.setFrame(this.frameIndex + delta);
+  }
+
+  setSpeed(s: number) {
+    if (this.playing) {
+      this.playFrom = this.time;
+      this.playStart = performance.now();
+    }
+    this.speed = s;
+    this.emit();
+  }
+
+  private tick = () => {
+    if (!this.playing) return;
+    const total = this.duration;
+    this.time = this.playFrom + ((performance.now() - this.playStart) / 1000) * this.speed;
+    if (this.time >= total) {
+      if (this.loop) {
+        this.time = 0;
+        this.playFrom = 0;
+        this.playStart = performance.now();
+      } else {
+        this.time = total;
+        this.playing = false;
+        this.frameIndex = this.doc.frames.length - 1;
+        this.emit();
+      }
+    }
+    // Momento "actual" para la interfaz.
+    const tl = timeline(this.doc.frames);
+    let idx = 0;
+    for (let i = 0; i < tl.length; i++) if (this.time >= tl[i].start) idx = i;
+    if (idx !== this.frameIndex) {
+      this.frameIndex = idx;
+      this.emit();
+    }
+    this.draw();
+    if (this.playing) this.raf = requestAnimationFrame(this.tick);
+  };
+
+  // ------------------------------------------------------------------ cámara
+
+  zoomBy(f: number, focus?: Pt) {
+    const nz = Math.max(0.5, Math.min(8, this.zoom * f));
+    const c = focus ?? { x: this.width / 2, y: this.height / 2 };
+    this.pan = zoomAround(this.doc.pitch, this.width, this.height, this.zoom, this.pan, nz, c);
+    this.zoom = nz;
+    this.invalidate();
+    this.emit();
+  }
+
+  fit() {
+    this.zoom = 1;
+    this.pan = { x: 0, y: 0 };
+    this.invalidate();
+    this.emit();
+  }
+
+  private resize() {
+    const r = this.container.getBoundingClientRect();
+    this.width = Math.max(1, r.width);
+    this.height = Math.max(1, r.height);
+    this.dpr = Math.min(3, window.devicePixelRatio || 1);
+    this.canvas.width = Math.round(this.width * this.dpr);
+    this.canvas.height = Math.round(this.height * this.dpr);
+    this.draw();
+  }
+
+  invalidate() {
+    if (this.playing) return;
+    cancelAnimationFrame(this.raf);
+    this.raf = requestAnimationFrame(() => this.draw());
+  }
+
+  // ------------------------------------------------------------------ dibujo
+
+  private draftObject(): BoardObject | null {
+    const op = this.op;
+    if (!op) return null;
+    if (op.k === 'line') return makeLine(op.kind, op.from, this.anchorAt(op.cur, op.from.objectId));
+    if (op.k === 'zone') return makeZone(op.shape, op.start, op.cur, this.style.color);
+    if (op.k === 'draw' && op.pts.length >= 4) {
+      const f = makeFreehand(op.pts, this.style.color, this.style.width, this.style.dash);
+      f.arrowEnd = this.style.arrow;
+      return f;
+    }
+    return null;
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    this.cam = fitCamera(this.doc.pitch, this.width, this.height, this.zoom, this.pan);
+    const draft = this.draftObject();
+    const doc = draft ? { ...this.doc, objects: [...this.doc.objects, draft] } : this.doc;
+    this.scene = buildScene(doc, {
+      state: this.state,
+      grid: this.editable && this.doc.pitch.grid,
+      trails: this.trails,
+      ghosts: this.editable && this.ghosts && !this.playing,
+    });
+    drawScene(ctx, this.scene, this.cam, this.width, this.height, this.dpr);
+    if (this.editable && !this.playing) this.drawOverlay();
+  }
+
+  private drawOverlay() {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const accent = '#38bdf8';
+    for (const id of this.selection) {
+      const it = this.scene.find((s) => s.id === id);
+      const o = getObj(this.doc, id);
+      if (!it || !o) continue;
+      const b = orientedBounds(it, this.cam.rot);
+      if (!b) continue;
+      const pts = [
+        toScreen(this.cam, { x: b.x, y: b.y }),
+        toScreen(this.cam, { x: b.x + b.w, y: b.y + b.h }),
+      ];
+      const x = Math.min(pts[0].x, pts[1].x) - 4;
+      const y = Math.min(pts[0].y, pts[1].y) - 4;
+      const w = Math.abs(pts[0].x - pts[1].x) + 8;
+      const h = Math.abs(pts[0].y - pts[1].y) + 8;
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = o.locked ? '#94a3b8' : accent;
+      ctx.strokeRect(x, y, w, h);
+      if (o.locked) {
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.fillText('bloqueado', x, y - 4);
+      }
+    }
+    ctx.setLineDash([]);
+    for (const h of this.handles()) {
+      const p = toScreen(this.cam, h.at);
+      ctx.beginPath();
+      if (h.kind === 'mid') ctx.rect(p.x - 6, p.y - 6, 12, 12);
+      else ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+    }
+    if (this.op?.k === 'marquee') {
+      const a = toScreen(this.cam, this.op.start);
+      const b = toScreen(this.cam, this.op.cur);
+      ctx.fillStyle = 'rgba(56,189,248,0.12)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1;
+      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+      ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    }
+    ctx.restore();
+  }
+
+  private handles(): Handle[] {
+    if (this.selection.length !== 1 || this.tool !== 'select') return [];
+    const o = getObj(this.doc, this.selection[0]);
+    if (!o || o.locked) return [];
+    if (o.type === 'line') {
+      const st = this.state;
+      const from = this.resolve(o.from, st);
+      const to = this.resolve(o.to, st);
+      const mid = o.control
+        ? { x: 0.25 * from.x + 0.5 * o.control.x + 0.25 * to.x, y: 0.25 * from.y + 0.5 * o.control.y + 0.25 * to.y }
+        : { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+      return [
+        { id: o.id, kind: 'from', at: from },
+        { id: o.id, kind: 'to', at: to },
+        { id: o.id, kind: 'mid', at: mid },
+      ];
+    }
+    if (o.type === 'zone') {
+      return [
+        { id: o.id, kind: 'nw', at: { x: o.x, y: o.y } },
+        { id: o.id, kind: 'ne', at: { x: o.x + o.w, y: o.y } },
+        { id: o.id, kind: 'sw', at: { x: o.x, y: o.y + o.h } },
+        { id: o.id, kind: 'se', at: { x: o.x + o.w, y: o.y + o.h } },
+      ];
+    }
+    return [];
+  }
+
+  private resolve(a: Anchor, st: PlayState): Pt {
+    if (a.objectId) {
+      const o = getObj(this.doc, a.objectId);
+      if (o && isPlaced(o)) {
+        const p = this.placedPos(o, st);
+        return p;
+      }
+    }
+    return { x: a.x, y: a.y };
+  }
+
+  private placedPos(o: PlacedObject, st: PlayState): Pt {
+    const it = this.scene.find((s) => s.id === o.id);
+    if (it?.anchor) return it.anchor;
+    void st;
+    return { x: o.x, y: o.y };
+  }
+
+  // ------------------------------------------------------------------ entrada
+
+  private local(e: PointerEvent | WheelEvent): Pt {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  private world(sp: Pt): Pt {
+    return toWorld(this.cam, sp);
+  }
+
+  private tol(e: PointerEvent): number {
+    return (e.pointerType === 'touch' ? 16 : 7) / this.cam.s;
+  }
+
+  private snap(p: Pt): Pt {
+    return this.doc.pitch.snap ? snapPt(p, this.doc.pitch.gridStep || 1) : p;
+  }
+
+  private hitObject(p: Pt, e: PointerEvent, filter?: (it: SceneItem) => boolean): string | null {
+    return hitTest(this.scene, p, this.tol(e), this.cam.rot, filter);
+  }
+
+  private anchorAt(p: Pt, exclude?: string): Anchor {
+    const id = hitTest(this.scene, p, 0.6, this.cam.rot, (it) => it.id !== exclude && (it.type === 'player' || it.type === 'ball' || it.type === 'equipment'));
+    if (id) {
+      const it = this.scene.find((s) => s.id === id)!;
+      return { x: it.anchor!.x, y: it.anchor!.y, objectId: id };
+    }
+    return { x: p.x, y: p.y };
+  }
+
+  private hitHandle(sp: Pt, e: PointerEvent): Handle | null {
+    const r = e.pointerType === 'touch' ? 22 : 12;
+    for (const h of this.handles()) {
+      const p = toScreen(this.cam, h.at);
+      if (Math.hypot(p.x - sp.x, p.y - sp.y) <= r) return h;
+    }
+    return null;
+  }
+
+  private onDown = (e: PointerEvent) => {
+    this.canvas.focus({ preventScroll: true });
+    const sp = this.local(e);
+    this.pointers.set(e.pointerId, sp);
+    this.canvas.setPointerCapture(e.pointerId);
+
+    // Segundo dedo: gesto de pellizco (cancela la operación en curso).
+    if (this.pointers.size === 2) {
+      if (this.opBase) this.doc = this.opBase;
+      const [a, b] = [...this.pointers.values()];
+      this.op = { k: 'pinch', d0: Math.max(10, dist(a, b)), mid0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, zoom0: this.zoom, pan0: { ...this.pan } };
+      this.opBase = null;
+      this.invalidate();
+      return;
+    }
+    if (this.pointers.size > 2) return;
+
+    const wp = this.world(sp);
+    const panGesture = e.button === 1 || e.button === 2 || this.tool === 'pan' || !this.editable || this.playing;
+    if (panGesture) {
+      const tapId = !this.editable ? null : undefined;
+      this.op = { k: 'pan', startScreen: sp, startPan: { ...this.pan }, moved: false, tapId };
+      return;
+    }
+
+    const t = this.tool;
+    this.opBase = this.doc;
+    if (t === 'select') {
+      const h = this.hitHandle(sp, e);
+      if (h) {
+        this.op = { k: 'handle', base: this.doc, h };
+        return;
+      }
+      const id = this.hitObject(wp, e);
+      if (id) {
+        // Doble toque: petición de edición (texto o dorsal).
+        const now = performance.now();
+        if (this.lastTap.id === id && now - this.lastTap.t < 350) this.opts.onEditRequest?.(id);
+        this.lastTap = { t: now, id };
+        let sel = this.selection;
+        if (e.shiftKey || e.metaKey || e.ctrlKey) {
+          sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+        } else if (!sel.includes(id)) sel = [id];
+        this.selection = expandGroups(this.doc, sel);
+        const movable = this.selection.filter((x) => !getObj(this.doc, x)?.locked);
+        const o = getObj(this.doc, id);
+        const primaryStart = o && isPlaced(o) ? this.scene.find((s) => s.id === id)?.anchor : undefined;
+        this.op = { k: 'move', base: this.doc, start: wp, ids: movable, primaryStart, moved: false };
+        this.emit();
+        this.invalidate();
+        return;
+      }
+      if (e.pointerType === 'touch') {
+        this.op = { k: 'pan', startScreen: sp, startPan: { ...this.pan }, moved: false, tapId: null };
+      } else {
+        this.op = { k: 'marquee', start: wp, cur: wp, baseSel: e.shiftKey ? this.selection : [] };
+        if (!e.shiftKey) this.selection = [];
+        this.emit();
+      }
+      return;
+    }
+    if (t === 'erase') {
+      this.op = { k: 'erase', base: this.doc };
+      this.eraseAt(wp, e);
+      return;
+    }
+    if (t === 'draw') {
+      this.op = { k: 'draw', pts: [wp.x, wp.y] };
+      return;
+    }
+    if (t.startsWith('line:')) {
+      this.op = { k: 'line', kind: t.slice(5) as LineKind, from: this.anchorAt(wp), cur: wp };
+      return;
+    }
+    if (t === 'zone:rect' || t === 'zone:ellipse') {
+      const p = this.snap(wp);
+      this.op = { k: 'zone', shape: t === 'zone:rect' ? 'rect' : 'ellipse', start: p, cur: p };
+      return;
+    }
+    // Herramientas de colocación: un toque añade el objeto.
+    const at = this.snap(wp);
+    let obj: BoardObject | null = null;
+    if (t === 'ball') obj = makeBall(at);
+    else if (t === 'text') obj = makeText(at);
+    else if (t.startsWith('player:')) obj = makePlayer(this.doc, at, t.slice(7) as TeamSide);
+    else if (t.startsWith('gk:')) obj = makePlayer(this.doc, at, t.slice(3) as TeamSide, true);
+    else if (t.startsWith('eq:')) obj = makeEquipment(t.slice(3) as EquipmentKind, at);
+    if (obj) {
+      if (this.frameIndex > 0) obj = { ...obj, frames: this.doc.frames.slice(this.frameIndex).map((f) => f.id) };
+      const o = obj;
+      this.opBase = null;
+      this.mutate((d) => addObjects(d, [o]));
+      this.selection = [o.id];
+      if (o.type === 'text') this.opts.onEditRequest?.(o.id);
+      this.emit();
+      this.invalidate();
+    }
+  };
+
+  private onMove = (e: PointerEvent) => {
+    const sp = this.local(e);
+    if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, sp);
+    const op = this.op;
+    if (!op) {
+      if (e.pointerType === 'mouse' && this.editable && this.tool === 'select') {
+        const id = this.hitHandle(sp, e) ? 'h' : this.hitObject(this.world(sp), e);
+        this.canvas.style.cursor = id ? 'move' : 'default';
+      }
+      return;
+    }
+    if (op.k === 'pinch') {
+      if (this.pointers.size < 2) return;
+      const [a, b] = [...this.pointers.values()];
+      const d = dist(a, b);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const nz = Math.max(0.5, Math.min(8, (op.zoom0 * d) / op.d0));
+      const base = zoomAround(this.doc.pitch, this.width, this.height, op.zoom0, op.pan0, nz, op.mid0);
+      this.zoom = nz;
+      this.pan = { x: base.x + (mid.x - op.mid0.x), y: base.y + (mid.y - op.mid0.y) };
+      this.invalidate();
+      return;
+    }
+    if (op.k === 'pan') {
+      const dx = sp.x - op.startScreen.x;
+      const dy = sp.y - op.startScreen.y;
+      if (Math.hypot(dx, dy) > 4) op.moved = true;
+      if (op.moved) {
+        this.pan = { x: op.startPan.x + dx, y: op.startPan.y + dy };
+        this.invalidate();
+      }
+      return;
+    }
+    const wp = this.world(sp);
+    switch (op.k) {
+      case 'move': {
+        let d = { x: wp.x - op.start.x, y: wp.y - op.start.y };
+        if (!op.moved && Math.hypot(d.x, d.y) * this.cam.s < 3) return;
+        op.moved = true;
+        if (op.primaryStart && this.doc.pitch.snap) {
+          const target = this.snap({ x: op.primaryStart.x + d.x, y: op.primaryStart.y + d.y });
+          d = { x: target.x - op.primaryStart.x, y: target.y - op.primaryStart.y };
+        }
+        this.doc = moveFrom(op.base, op.ids, d, this.frameIndex);
+        break;
+      }
+      case 'marquee': {
+        op.cur = wp;
+        const ids = itemsInRect(this.scene, normRect(op.start, op.cur), this.cam.rot);
+        this.selection = expandGroups(this.doc, [...new Set([...op.baseSel, ...ids])]);
+        this.emit();
+        break;
+      }
+      case 'line':
+        op.cur = wp;
+        break;
+      case 'zone':
+        op.cur = this.snap(wp);
+        break;
+      case 'draw': {
+        const n = op.pts.length;
+        if (Math.hypot(wp.x - op.pts[n - 2], wp.y - op.pts[n - 1]) * this.cam.s >= 1.5) op.pts.push(wp.x, wp.y);
+        break;
+      }
+      case 'handle':
+        this.doc = this.applyHandle(op.base, op.h, wp);
+        break;
+      case 'erase':
+        this.eraseAt(wp, e, true);
+        break;
+    }
+    this.invalidate();
+  };
+
+  private applyHandle(base: BoardDoc, h: Handle, wp: Pt): BoardDoc {
+    const o = getObj(base, h.id);
+    if (!o) return base;
+    if (o.type === 'line') {
+      if (h.kind === 'mid') {
+        const st = this.state;
+        const a = this.resolve(o.from, st);
+        const b = this.resolve(o.to, st);
+        // El punto medio de la curva pasa por el puntero.
+        return updateObject<LineObj>(base, o.id, { control: { x: 2 * wp.x - (a.x + b.x) / 2, y: 2 * wp.y - (a.y + b.y) / 2 } });
+      }
+      const other = h.kind === 'from' ? o.to.objectId : o.from.objectId;
+      const anchor = this.anchorAt(wp, other);
+      return updateObject<LineObj>(base, o.id, h.kind === 'from' ? { from: anchor } : { to: anchor });
+    }
+    if (o.type === 'zone') {
+      const p = this.snap(wp);
+      const fixed = {
+        nw: { x: o.x + o.w, y: o.y + o.h },
+        ne: { x: o.x, y: o.y + o.h },
+        sw: { x: o.x + o.w, y: o.y },
+        se: { x: o.x, y: o.y },
+      }[h.kind as 'nw' | 'ne' | 'sw' | 'se'];
+      const r = normRect(fixed, p);
+      return updateObject<ZoneObj>(base, o.id, { x: r.x, y: r.y, w: Math.max(0.5, r.w), h: Math.max(0.5, r.h) });
+    }
+    return base;
+  }
+
+  private eraseAt(wp: Pt, e: PointerEvent, dragging = false) {
+    const id = this.hitObject(wp, e, dragging ? (it) => it.type === 'freehand' || it.type === 'line' : undefined);
+    if (!id) return;
+    const o = getObj(this.doc, id);
+    if (!o || o.locked) return;
+    this.doc = deleteObjects(this.doc, [id]);
+    this.selection = this.selection.filter((x) => x !== id);
+    this.invalidate();
+  }
+
+  private finishOp() {
+    const op = this.op;
+    const base = this.opBase;
+    this.op = null;
+    this.opBase = null;
+    if (!op) return;
+    let committed: BoardDoc | null = null;
+    switch (op.k) {
+      case 'move':
+      case 'handle':
+      case 'erase':
+        if (base && this.doc !== base) committed = this.doc;
+        break;
+      case 'line': {
+        const to = this.anchorAt(op.cur, op.from.objectId);
+        const fromPt = op.from.objectId ? this.resolve(op.from, this.state) : op.from;
+        if (dist(fromPt, to.objectId ? this.resolve(to, this.state) : to) * this.cam.s > 12) {
+          let l: BoardObject = makeLine(op.kind, op.from, to);
+          if (this.frameIndex > 0) l = { ...l, frames: [this.doc.frames[this.frameIndex].id] };
+          this.doc = addObjects(this.doc, [l]);
+          committed = this.doc;
+          this.selection = [l.id];
+        }
+        break;
+      }
+      case 'zone': {
+        const r = normRect(op.start, op.cur);
+        if (r.w * this.cam.s > 8 && r.h * this.cam.s > 8) {
+          let z: BoardObject = makeZone(op.shape, op.start, op.cur, this.style.color);
+          if (this.frameIndex > 0) z = { ...z, frames: this.doc.frames.slice(this.frameIndex).map((f) => f.id) };
+          this.doc = addObjects(this.doc, [z]);
+          committed = this.doc;
+          this.selection = [z.id];
+        }
+        break;
+      }
+      case 'draw': {
+        if (op.pts.length >= 4) {
+          const pts = smoothStroke(op.pts, 2 / this.cam.s);
+          let f: BoardObject = { ...makeFreehand(pts, this.style.color, this.style.width, this.style.dash), arrowEnd: this.style.arrow };
+          if (this.frameIndex > 0) f = { ...f, frames: [this.doc.frames[this.frameIndex].id] };
+          this.doc = addObjects(this.doc, [f]);
+          committed = this.doc;
+        }
+        break;
+      }
+      case 'pan':
+        // Un toque sin arrastre sobre el campo vacío deselecciona.
+        if (!op.moved && op.tapId === null && this.editable) this.selection = [];
+        break;
+    }
+    if (committed && base) {
+      this.pushHistory(base);
+      this.afterChange();
+    } else {
+      this.invalidate();
+      this.emit();
+    }
+  }
+
+  private onUp = (e: PointerEvent) => {
+    this.pointers.delete(e.pointerId);
+    if (this.op?.k === 'pinch') {
+      if (this.pointers.size === 0) this.op = null;
+      return;
+    }
+    if (this.pointers.size === 0) this.finishOp();
+  };
+
+  private onCancel = (e: PointerEvent) => {
+    this.pointers.delete(e.pointerId);
+    if (this.opBase) this.doc = this.opBase;
+    this.op = null;
+    this.opBase = null;
+    this.invalidate();
+  };
+
+  private onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const sp = this.local(e);
+    if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      this.zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), sp);
+    } else {
+      this.pan = { x: this.pan.x - e.deltaX, y: this.pan.y - e.deltaY };
+      this.invalidate();
+    }
+  };
+
+  private updateCursor() {
+    const t = this.tool;
+    this.canvas.style.cursor = t === 'pan' ? 'grab' : t === 'select' ? 'default' : t === 'erase' ? 'not-allowed' : 'crosshair';
+  }
+
+  /** Atajos de teclado (el anfitrión decide cuándo llamarlo). */
+  handleKey(e: KeyboardEvent): boolean {
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (k === ' ' && !mod) {
+      this.toggle();
+      return true;
+    }
+    if (!this.editable) return false;
+    if (mod && k === 'z') {
+      if (e.shiftKey) this.redo();
+      else this.undo();
+      return true;
+    }
+    if (mod && k === 'y') return this.redo(), true;
+    if (mod && k === 'd') return this.duplicateSelection(), true;
+    if (mod && k === 'c') return this.copy(), true;
+    if (mod && k === 'v') return this.paste(), true;
+    if (mod && k === 'a') return this.select(this.doc.objects.filter((o) => !o.hidden).map((o) => o.id)), true;
+    if (k === 'delete' || k === 'backspace') return this.deleteSelection(), true;
+    if (k === 'escape') {
+      this.selection = [];
+      this.setTool('select');
+      return true;
+    }
+    const step = e.shiftKey ? 2 : 0.5;
+    const arrows: Record<string, Pt> = { arrowleft: { x: -step, y: 0 }, arrowright: { x: step, y: 0 }, arrowup: { x: 0, y: -step }, arrowdown: { x: 0, y: step } };
+    if (arrows[k] && this.selection.length) {
+      let d = arrows[k];
+      if (this.cam.rot === -90) d = { x: -d.y, y: d.x };
+      this.nudge(d.x, d.y);
+      return true;
+    }
+    return false;
+  }
+
+  /** Radio de ficha actual en píxeles (útil para la interfaz). */
+  tokenPx(): number {
+    return tokenRadius(this.doc.pitch) * (this.cam?.s ?? 1);
+  }
+
+  /** Renderiza a un lienzo externo (exportación) en un instante dado. */
+  renderTo(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, t: number, trails = this.trails) {
+    const cam = fitCamera(this.doc.pitch, w, h);
+    const items = buildScene(this.doc, { state: playStateAt(this.doc.frames, t), trails });
+    drawScene(ctx, items, cam, w, h, 1);
+  }
+}

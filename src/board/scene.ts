@@ -52,6 +52,8 @@ export interface SceneItem {
   color?: string;
   /** Solo en el campo: sus ajustes (el 3D dibuja su propio césped). */
   pitch?: PitchSettings;
+  /** Solo en el campo: color de fondo de todo el lienzo (con el campo girado, las esquinas). */
+  bg?: string;
 }
 
 export interface SceneOptions {
@@ -193,7 +195,7 @@ export function pitchItem(p: PitchSettings, grid: boolean): SceneItem {
       }
     }
   }
-  return { id: 'pitch', type: 'pitch', prims, opacity: 1, pitch: p };
+  return { id: 'pitch', type: 'pitch', prims, opacity: 1, pitch: p, bg: th.bg };
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import type { BoardDoc } from './model';
-import { aspect3D, fitCamera, orientedSize, viewRect, type View3D } from './geometry';
+import { aspect3D, fitCamera, viewSize, type View3D } from './geometry';
 import { buildScene, docFor3D } from './scene';
 import { drawScene } from './render-canvas';
 import { drawScene3D } from './render-3d';
@@ -18,7 +18,7 @@ export function renderBoard(ctx: Ctx2D, doc: BoardDoc, w: number, h: number, t: 
 /** Tamaño de exportación con la proporción de la vista (dimensiones pares, como exigen los códecs). */
 export function exportSize(doc: BoardDoc, longSide = 1280, view3d?: View3D | null): { w: number; h: number } {
   const a = view3d ? aspect3D(doc.pitch, view3d) : 0;
-  const r = view3d ? { w: a, h: 1 } : orientedSize(viewRect(doc.pitch), doc.pitch.orientation);
+  const r = view3d ? { w: a, h: 1 } : viewSize(doc.pitch);
   const k = longSide / Math.max(r.w, r.h);
   const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
   // Pequeño margen alrededor del campo.

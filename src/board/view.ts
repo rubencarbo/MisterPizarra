@@ -6,15 +6,15 @@
  * desplazamiento, también con gestos), de las herramientas de edición, del
  * historial (deshacer/rehacer) y de la reproducción de animaciones.
  */
-import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, Orientation, PitchSettings, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
+import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, PitchSettings, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
 import { isPlaced } from './model';
 import { t } from '../i18n';
-import { fitCamera, project, screenDeltaToWorld, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, type Rect, type View3D, tokenRadius, viewRect, viewUnit, PITCH_L, PITCH_W } from './geometry';
+import { angleOrientation, fitCamera, normAngle, pitchAngle, project, screenDeltaToWorld, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, type Rect, type View3D, tokenRadius, viewRect, viewUnit, PITCH_L, PITCH_W } from './geometry';
 import { buildScene, docFor3D, tokenScale3D, type SceneItem } from './scene';
 import { drawScene } from './render-canvas';
 import { drawScene3D, itemHeight3D } from './render-3d';
 import { hitTest, itemsInRect, orientedBounds } from './hit';
-import { frameState, frameTime, playStateAt, timeline, totalDuration, type PlayState } from './animation';
+import { frameState, frameTime, isAction, playStateAt, timeline, totalDuration, type PlayState } from './animation';
 import { makeBall, makeEquipment, makeFreehand, makeLine, makePlayer, makeText, makeZone } from './factory';
 import {
   addObjects,
@@ -176,8 +176,8 @@ export class BoardView {
    * lo que se añade con un toque no se pone debajo.
    */
   reserved: () => { x: number; y: number; w: number; h: number }[] = () => [];
-  /** Orientación solo de la vista (sin tocar el documento), para quien no edita. */
-  viewOrientation: Orientation | null = null;
+  /** Giro solo de la vista (grados, sin tocar el documento), para quien no edita. */
+  viewAngle: number | null = null;
   /** Vista en 3D (perspectiva) o null para la vista plana. Solo afecta a cómo se ve. */
   view3d: View3D | null = null;
   frameIndex = 0;
@@ -246,14 +246,14 @@ export class BoardView {
     this.emit();
   }
 
-  /** Orientación con la que se ve el campo ahora mismo. */
-  get orientation(): Orientation {
-    return this.viewOrientation ?? this.doc.pitch.orientation;
+  /** Giro (grados) con el que se ve el campo plano ahora mismo. */
+  get angle(): number {
+    return this.viewAngle ?? pitchAngle(this.doc.pitch);
   }
 
   /** Gira solo la vista (no cambia el documento). `null` vuelve a la del documento. */
-  setViewOrientation(o: Orientation | null) {
-    this.viewOrientation = o;
+  setViewAngle(a: number | null) {
+    this.viewAngle = a === null ? null : normAngle(a);
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
     this.invalidate();
@@ -270,17 +270,30 @@ export class BoardView {
     this.emit();
   }
 
-  /** En 3D, gira la cámara alrededor del campo (un cuarto de vuelta). */
-  orbit3D(step = -90) {
+  /** En 3D, gira la cámara alrededor del campo (por defecto, 45°). */
+  orbit3D(step = -45) {
     if (!this.view3d) return;
-    const yaw = ((((this.view3d.yaw + step + 180) % 360) + 360) % 360) - 180;
-    this.set3D(true, yaw);
+    this.set3D(true, normAngle(this.view3d.yaw + step));
+  }
+
+  /**
+   * Gira el campo `step` grados (de 45 en 45). En 3D da la vuelta la cámara;
+   * en plano, con `persist` se guarda en la pizarra y si no, solo gira la vista.
+   */
+  rotateBy(step = -45, persist = this.editable) {
+    if (this.view3d) return this.orbit3D(step);
+    const a = normAngle(this.angle + step);
+    if (persist) {
+      this.viewAngle = null;
+      this.mutate((d) => ({ ...d, pitch: { ...d.pitch, angle: a, orientation: angleOrientation(a) } }));
+      this.fit();
+    } else this.setViewAngle(a);
   }
 
   /** Ajustes del campo tal como se ven (con el giro solo de la vista). */
   private get camPitch(): PitchSettings {
-    const o = this.viewOrientation;
-    return o && o !== this.doc.pitch.orientation ? { ...this.doc.pitch, orientation: o } : this.doc.pitch;
+    const a = this.viewAngle;
+    return a !== null && a !== pitchAngle(this.doc.pitch) ? { ...this.doc.pitch, angle: a } : this.doc.pitch;
   }
 
   get canUndo() {
@@ -308,7 +321,7 @@ export class BoardView {
       this.future = [];
       this.zoom = 1;
       this.pan = { x: 0, y: 0 };
-      this.viewOrientation = null;
+      this.viewAngle = null;
     }
     this.frameIndex = Math.min(this.frameIndex, doc.frames.length - 1);
     if (resetHistory) this.frameIndex = 0;
@@ -702,6 +715,8 @@ export class BoardView {
     const rs = this.reserved();
     const hidden = (p: Pt) => {
       const sp = toScreen(this.cam, p);
+      // Con el campo girado (45°…) el rectángulo visible no es el de la pantalla.
+      if (sp.x < 0 || sp.y < 0 || sp.x > this.width || sp.y > this.height) return true;
       return rs.some((b) => sp.x > b.x - m && sp.x < b.x + b.w + m && sp.y > b.y - m && sp.y < b.y + b.h + m);
     };
     for (const p of slots) if (!this.taken(p, r, ignore) && !hidden(p)) return p;
@@ -776,7 +791,7 @@ export class BoardView {
    * esperar al siguiente fotograma: lo necesitan las consultas de posición.
    */
   private ensureScene() {
-    const key = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewOrientation, this.view3d];
+    const key = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewAngle, this.view3d];
     if (key.length === this.sceneKey.length && key.every((k, i) => k === this.sceneKey[i])) return;
     this.buildScene();
   }
@@ -798,7 +813,7 @@ export class BoardView {
       trails: this.trails,
       ghosts: this.editable && this.ghosts && !this.playing,
     });
-    this.sceneKey = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewOrientation, this.view3d];
+    this.sceneKey = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewAngle, this.view3d];
   }
 
   draw() {
@@ -1207,7 +1222,10 @@ export class BoardView {
         const fromPt = op.from.objectId ? this.resolve(op.from, this.state) : op.from;
         if (dist(fromPt, to.objectId ? this.resolve(to, this.state) : to) * this.cam.s > 12) {
           let l: BoardObject = makeLine(op.kind, op.from, to);
-          if (this.frameIndex > 0) l = { ...l, frames: [this.doc.frames[this.frameIndex].id] };
+          // Una acción (pase, conducción…) es de su momento: al siguiente ya no está.
+          // Una línea de referencia sigue desde aquí en adelante.
+          if (isAction(l)) l = { ...l, frames: [this.doc.frames[this.frameIndex].id] };
+          else if (this.frameIndex > 0) l = { ...l, frames: this.doc.frames.slice(this.frameIndex).map((f) => f.id) };
           this.doc = addObjects(this.doc, [l]);
           committed = this.doc;
           this.selection = [l.id];
@@ -1338,7 +1356,7 @@ export class BoardView {
         const w = screenDeltaToWorld(this.cam, d.x, d.y, at);
         const l = Math.hypot(w.x, w.y) || 1;
         d = { x: (w.x / l) * step, y: (w.y / l) * step };
-      } else if (this.cam.rot === -90) d = { x: -d.y, y: d.x };
+      } else if (this.cam.rot) d = screenDeltaToWorld({ ...this.cam, s: 1 }, d.x, d.y);
       this.nudge(d.x, d.y);
       return true;
     }

@@ -27,6 +27,11 @@ export type Orientation = 'horizontal' | 'vertical';
 export interface PitchSettings {
   view: PitchViewKind;
   orientation: Orientation;
+  /**
+   * Giro del campo en pantalla (grados, múltiplos de 45; −90 = vertical con la
+   * portería derecha arriba). Si falta, se deduce de `orientation`.
+   */
+  angle?: number;
   /** Mostrar líneas del campo. */
   markings: boolean;
   /** Franjas de césped. */

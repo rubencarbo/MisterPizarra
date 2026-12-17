@@ -44,13 +44,18 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
 ## Pizarra: motor propio en vez de Konva/Fabric
 
 - Modelo en **metros** sobre un campo de 105 × 68. Es independiente de la
-  pantalla, de la orientación (horizontal o vertical) y de la vista (campo
-  completo, medio campo, área…).
+  pantalla, del giro (de 45° en 45°: horizontal, en diagonal, vertical…) y de
+  la vista (campo completo, medio campo, área…). La cámara gira el campo y las
+  fichas y textos se contrarrotan para quedar siempre de pie.
 - Tubería **modelo → primitivas de escena → renderizador**. Hay dos
   renderizadores: Canvas 2D (editor y exportación) y SVG (miniaturas e
   impresión). Lo que se ve, lo que se exporta y lo que se imprime es idéntico.
 - Animación por **momentos (keyframes)**: cada objeto guarda solo las
   propiedades que cambian en cada momento, con duración y pausa por momento.
+  Las flechas de acción (pase, conducción, carrera, tiro…) pertenecen a un solo
+  momento: se ven en él y durante el paso al siguiente, y se apagan al final de
+  ese paso. Así una pizarra antigua en la que la flecha se copiaba a los
+  momentos siguientes se ve bien sin migrar datos.
 - Konva o Fabric habrían resuelto el dibujo, pero no la animación por momentos,
   las dos salidas (Canvas y SVG) ni la exportación de vídeo fotograma a
   fotograma, y habrían añadido una dependencia grande.

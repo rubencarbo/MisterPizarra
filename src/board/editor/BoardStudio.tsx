@@ -16,7 +16,7 @@
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { BoardDoc, BoardObject, EquipmentObj, LineObj, Orientation, PitchSettings, PlayerObj, Pt, TeamSide, TextObj } from '../model';
+import type { BoardDoc, BoardObject, EquipmentObj, LineObj, PitchSettings, PlayerObj, Pt, TeamSide, TextObj } from '../model';
 import { BoardView, type PlaceKind, type Tool } from '../view';
 import { clearKeyframe, groupObjects, reorder, ungroupObjects } from '../ops';
 import { DEFAULT_TEAM_COLORS, LINE_KIND_DEFAULTS } from '../scene';
@@ -113,7 +113,7 @@ export function BoardStudio({
       const host = hostRef.current;
       if (!host?.parentElement) return [];
       const hb = host.getBoundingClientRect();
-      return [...host.parentElement.querySelectorAll('.st-rotate, .st-3d, .st-zoom')].map((el) => {
+      return [...host.parentElement.querySelectorAll('.st-rotate, .st-zoom')].map((el) => {
         const r = el.getBoundingClientRect();
         return { x: r.left - hb.left, y: r.top - hb.top, w: r.width, h: r.height };
       });
@@ -216,7 +216,6 @@ export function BoardStudio({
           </button>
         )}
         {v && <RotateButton v={v} canEdit={canEdit} />}
-        {v && !editing && <View3DButton v={v} />}
         {v && <ZoomControls v={v} />}
         {sheet === 'pitch' && v && <PitchSheet v={v} onClose={() => setSheet(null)} />}
         {sheet === 'more' && v && (
@@ -720,22 +719,14 @@ function PitchSheet({ v, onClose }: { v: BoardView; onClose: () => void }) {
   );
 }
 
-/** Gira el campo: horizontal ⇄ vertical. Quien puede editar lo guarda en la pizarra. */
+/** Gira el campo de 45° en 45°. Quien puede editar lo guarda en la pizarra. */
 function RotateButton({ v, canEdit }: { v: BoardView; canEdit: boolean }) {
-  const next: Orientation = v.orientation === 'horizontal' ? 'vertical' : 'horizontal';
-  const label = v.view3d ? t('Girar la cámara alrededor del campo') : next === 'vertical' ? t('Ver el campo en vertical') : t('Ver el campo en horizontal');
+  const label = v.view3d ? t('Girar la cámara 45° alrededor del campo') : t('Girar el campo 45°');
   const rotate = () => {
     v.openMenu(false);
     // En 3D la cámara da la vuelta al campo (solo cambia cómo se ve).
-    if (v.view3d) {
-      v.orbit3D();
-      prefer3D = v.view3d?.yaw ?? null;
-    }
-    else if (canEdit) {
-      v.setViewOrientation(null);
-      v.mutate((d) => ({ ...d, pitch: { ...d.pitch, orientation: next } }));
-      v.fit();
-    } else v.setViewOrientation(next);
+    v.rotateBy(-45, canEdit);
+    if (v.view3d) prefer3D = v.view3d.yaw;
   };
   return (
     <button className="st-rotate" onClick={rotate} aria-label={label} title={label}>
@@ -747,23 +738,24 @@ function RotateButton({ v, canEdit }: { v: BoardView; canEdit: boolean }) {
 /** La vista 3D (y desde dónde se mira) se recuerda al editar y al abrir otra pizarra. */
 let prefer3D: number | null = null;
 
-function View3DButton({ v }: { v: BoardView }) {
+/** Vista plana o en 3D: debajo del campo, junto a la reproducción (no tapa la pizarra). */
+function ViewSwitch({ v }: { v: BoardView }) {
   const on = !!v.view3d;
-  const label = on ? t('Ver en plano (2D)') : t('Ver en 3D');
+  const pick = (want: boolean) => {
+    if (want === on) return;
+    v.openMenu(false);
+    v.set3D(want);
+    prefer3D = v.view3d?.yaw ?? null;
+  };
   return (
-    <button
-      className={'st-3d' + (on ? ' on' : '')}
-      aria-pressed={on}
-      aria-label={label}
-      title={label}
-      onClick={() => {
-        v.openMenu(false);
-        v.set3D(!on);
-        prefer3D = v.view3d?.yaw ?? null;
-      }}
-    >
-      {on ? '2D' : '3D'}
-    </button>
+    <div className="st-seg" role="radiogroup" aria-label={t('Vista')}>
+      <button role="radio" aria-checked={!on} className={!on ? 'on' : ''} onClick={() => pick(false)} aria-label={t('Ver en plano (2D)')} title={t('Ver en plano (2D)')}>
+        2D
+      </button>
+      <button role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => pick(true)} aria-label={t('Ver en 3D')} title={t('Ver en 3D')}>
+        3D
+      </button>
+    </div>
   );
 }
 
@@ -808,7 +800,7 @@ function Timeline({ v, editing, animation, say }: { v: BoardView; editing: boole
     if (!editing || !anim) setConfirmStatic(false);
   }, [editing, anim]);
 
-  if (!editing && !anim) return null;
+  // Al ver, siempre hay barra: lleva el cambio de vista 2D/3D (fuera del campo).
   if (editing && !animation && !anim) return null;
 
   const nextSpeed = SPEEDS[(SPEEDS.indexOf(v.speed) + 1) % SPEEDS.length] ?? 1;
@@ -870,6 +862,13 @@ function Timeline({ v, editing, animation, say }: { v: BoardView; editing: boole
           <button className="st-btn text" onClick={() => v.setSpeed(nextSpeed)} aria-label={t('Velocidad {s}', { s: speedLabel })} title={t('Velocidad')}>
             {speedLabel}
           </button>
+          {!editing && <ViewSwitch v={v} />}
+        </div>
+      )}
+      {!editing && !anim && (
+        <div className="st-row st-viewrow">
+          <span className="st-muted grow">{t('Vista')}</span>
+          <ViewSwitch v={v} />
         </div>
       )}
       {anim && (

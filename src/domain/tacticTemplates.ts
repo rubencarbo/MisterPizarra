@@ -16,6 +16,8 @@ export interface TacticTemplate {
 function tactic(teamId: string, name: string, view: 'full' | 'half' = 'full'): DiagramBuilder {
   const b = new DiagramBuilder(teamId, name, view);
   b.doc = { ...b.doc, kind: 'tactic' };
+  // En estas plantillas cada flecha se escribe tras el movimiento que dibuja.
+  b.arrowsAfterMove = true;
   return b;
 }
 

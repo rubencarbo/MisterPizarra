@@ -106,6 +106,12 @@ export function drawItem(ctx: Ctx, it: SceneItem, cam: Camera) {
 export function drawScene(ctx: Ctx, items: SceneItem[], cam: Camera, width: number, height: number, dpr = 1) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
+  // Fondo de todo el lienzo: con el campo girado (45°…) las esquinas quedan fuera del campo.
+  const bg = items[0]?.bg;
+  if (bg) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.save();
   applyCamera(ctx, cam);
   for (const it of items) drawItem(ctx, it, cam);

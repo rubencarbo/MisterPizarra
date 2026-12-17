@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { BoardDoc } from '../src/board/model';
 import type { BoardView } from '../src/board/view';
 import { boardToSVG } from '../src/board/render-svg';
-import { orientedSize, viewRect } from '../src/board/geometry';
+import { viewSize } from '../src/board/geometry';
 import { BoardStudio } from '../src/board/editor/BoardStudio';
 import { PREDEFINED } from '../src/domain/predefined';
 import { buildPredefined } from '../src/domain/buildPredefined';
@@ -114,7 +114,7 @@ function useBoardHeight(doc: BoardDoc | undefined, editing: boolean): number | u
   useEffect(() => {
     const calc = () => {
       if (!doc || window.innerWidth >= 760) return setH(undefined);
-      const sz = orientedSize(viewRect(doc.pitch), doc.pitch.orientation);
+      const sz = viewSize(doc.pitch);
       const w = Math.min(window.innerWidth, 1600) - 24;
       const ideal = w * (sz.h / sz.w) * 1.08 + 16;
       setH(Math.round(Math.max(240, Math.min(ideal, window.innerHeight * (editing ? 0.58 : 0.7)))));
@@ -340,16 +340,16 @@ function Demo() {
                 <b>{t('Opciones de una ficha:')}</b> {t('un toque la selecciona; dos toques (o doble clic) muestran encima sus opciones: dorsal, color, duplicar, borrar…')}
               </li>
               <li>
-                <b>{t('Girar el campo:')}</b> {t('el botón de arriba a la izquierda lo pone en vertical u horizontal.')}
+                <b>{t('Girar el campo:')}</b> {t('el botón de arriba a la izquierda lo gira de 45° en 45° (en diagonal, vertical, horizontal…).')}
               </li>
               <li>
-                <b>{t('Vista 3D:')}</b> {t('el botón «3D» muestra el campo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Es para ver y reproducir: al pulsar «Editar» se pasa al plano (2D) y, con «Listo», vuelve el 3D.')}
+                <b>{t('Vista 3D:')}</b> {t('elige «2D | 3D» debajo del campo para verlo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Es para ver y reproducir: al pulsar «Editar» se pasa al plano (2D) y, con «Listo», vuelve el 3D.')}
               </li>
               <li>
                 <b>{t('Porteros:')}</b> {t('tienen forma de hexágono para distinguirlos del resto de su equipo.')}
               </li>
               <li>
-                <b>{t('Flechas:')}</b> {t('elige Pase, Conducción o Carrera y arrastra sobre el campo desde el jugador.')}
+                <b>{t('Flechas:')}</b> {t('elige Pase, Conducción o Carrera y arrastra sobre el campo desde el jugador. Cada flecha es una acción de su momento: se ve mientras se ejecuta y en el momento siguiente ya no está.')}
               </li>
               <li>
                 <b>{t('Animar:')}</b> {t('elige «Con movimiento», mueve las fichas en cada momento y pulsa reproducir.')}

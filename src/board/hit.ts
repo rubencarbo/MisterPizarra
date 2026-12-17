@@ -1,18 +1,17 @@
 import type { Pt } from './model';
-import { distToSegment, type Rect } from './geometry';
+import { distToSegment, rotate, type Rect } from './geometry';
 import { estimateTextWidth, itemBounds, type Prim, type SceneItem } from './scene';
 
 /**
  * Detección de toques/clics sobre la escena, independiente del backend de
- * dibujo. Los elementos "de pie" (fichas, texto) se contrarrotan en vertical,
- * así que el punto se transforma antes de comprobarlo.
+ * dibujo. Los elementos "de pie" (fichas, texto) se contrarrotan cuando el
+ * campo está girado, así que el punto se transforma antes de comprobarlo.
  */
 function toItemSpace(it: SceneItem, pt: Pt, rot: number): Pt {
   if (!it.upright || rot === 0) return pt;
-  const dx = pt.x - it.upright.x;
-  const dy = pt.y - it.upright.y;
-  // Inversa de la contrarrotación: (x, y) -> (y, -x)
-  return { x: it.upright.x + dy, y: it.upright.y - dx };
+  // Inversa de la contrarrotación (−rot) alrededor del pivote: girar +rot.
+  const d = rotate({ x: pt.x - it.upright.x, y: pt.y - it.upright.y }, rot);
+  return { x: it.upright.x + d.x, y: it.upright.y + d.y };
 }
 
 function pointInPoly(pt: Pt, pts: number[]): boolean {
@@ -91,14 +90,21 @@ export function orientedBounds(it: SceneItem, rot: number): Rect | null {
   if (!b || !it.upright || rot === 0) return b;
   const cx = it.upright.x;
   const cy = it.upright.y;
-  // Contrarrotación (x, y) -> (-y, x) alrededor del pivote.
+  // Contrarrotación (−rot) de las cuatro esquinas alrededor del pivote.
   const corners = [
     { x: b.x, y: b.y },
+    { x: b.x + b.w, y: b.y },
+    { x: b.x, y: b.y + b.h },
     { x: b.x + b.w, y: b.y + b.h },
-  ].map((p) => ({ x: cx - (p.y - cy), y: cy + (p.x - cx) }));
-  const x0 = Math.min(corners[0].x, corners[1].x);
-  const y0 = Math.min(corners[0].y, corners[1].y);
-  return { x: x0, y: y0, w: Math.abs(corners[0].x - corners[1].x), h: Math.abs(corners[0].y - corners[1].y) };
+  ].map((p) => {
+    const d = rotate({ x: p.x - cx, y: p.y - cy }, -rot);
+    return { x: cx + d.x, y: cy + d.y };
+  });
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  return { x: x0, y: y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 };
 }
 
 /** Ids de los objetos cuyo contorno toca el rectángulo de selección. */

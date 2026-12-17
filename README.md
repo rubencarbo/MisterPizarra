@@ -26,14 +26,16 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
 - **Un toque selecciona, dos toques abren sus opciones**: con doble toque (o
   doble clic) aparece encima una barra pequeña con lo único que se puede hacer
   con ella (dorsal, color, duplicar, borrar…).
-- **Girar el campo**: el botón de arriba a la izquierda alterna entre campo
-  horizontal y vertical.
-- **Vista 3D**: el botón «3D» (debajo del de girar) muestra el campo en
+- **Girar el campo**: el botón de arriba a la izquierda lo gira de 45° en 45°
+  (horizontal, en diagonal, vertical…); las fichas y los textos siguen de pie.
+- **Vista 3D**: el selector «2D | 3D», debajo del campo junto a la
+  reproducción (nunca encima de la pizarra), muestra el campo en
   perspectiva, en diagonal, con césped a franjas y gradas a lo lejos; las
   fichas son discos con relieve y sombra, el balón y los conos tienen volumen y
   las porterías, red. En 3D el botón de girar mueve la cámara alrededor del
-  campo. Es para ver, reproducir y exportar (imagen y vídeo): al pulsar
-  «Editar» la pizarra pasa al plano (2D) y, con «Listo», vuelve el 3D.
+  campo, también de 45° en 45°. Es para ver, reproducir y exportar (imagen y
+  vídeo): al pulsar «Editar» la pizarra pasa al plano (2D) y, con «Listo»,
+  vuelve el 3D.
 - **Porteros con otra forma**: el portero es un hexágono (en 3D, un prisma
   hexagonal) para distinguirlo de los jugadores de su equipo.
 - **Avisos fuera del campo**: las explicaciones («toca una ficha de abajo…»,
@@ -47,6 +49,11 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   o volver a tocar «Lápiz».
 - **Flechas**: Pase, Conducción, Carrera y Lápiz están a mano; el resto de
   flechas, material, zonas y texto, en «Más».
+- **Flechas de acción, solo en su momento**: un pase (o una conducción, una
+  carrera, un tiro…) es algo puntual. Su flecha pertenece al momento en que se
+  dibuja: se ve en ese momento y mientras se ejecuta el movimiento hacia el
+  siguiente, se apaga al final y en el momento siguiente ya no está. Las líneas
+  de referencia, las zonas y los dibujos a mano no cambian.
 - **Pizarra en blanco**: se empieza con el campo vacío, se colocan jugadores y
   material y al final se elige **Estática** (una imagen) o **Con movimiento**
   (momentos que se animan uno tras otro).

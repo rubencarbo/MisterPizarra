@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { newBoard, makePlayer, makeBall, makeLine } from '../src/board/factory';
-import { fitCamera, toScreen, toWorld, smoothStroke, project, viewRect } from '../src/board/geometry';
-import { playStateAt, posAt, posAtFrame, totalDuration, timeline } from '../src/board/animation';
-import { insertFrame, removeFrame, moveFrom, duplicateObjects, deleteObjects, alignObjects, setVisibility } from '../src/board/ops';
+import { fitCamera, toScreen, toWorld, smoothStroke, project, viewRect, pitchAngle, normAngle } from '../src/board/geometry';
+import { playStateAt, posAt, posAtFrame, totalDuration, timeline, opacityAt, visibleInFrame } from '../src/board/animation';
+import { insertFrame, removeFrame, moveFrom, duplicateObjects, deleteObjects, alignObjects, setVisibility, keepOnlyFrame } from '../src/board/ops';
+import { TACTICS } from '../src/domain/tacticTemplates';
 import { buildScene } from '../src/board/scene';
-import { hitTest } from '../src/board/hit';
+import { hitTest, orientedBounds } from '../src/board/hit';
 import { boardToSVG } from '../src/board/render-svg';
 import type { PlayerObj } from '../src/board/model';
 
@@ -34,6 +35,40 @@ describe('cámara', () => {
     const { doc } = setup();
     const cam = fitCamera({ ...doc.pitch, orientation: 'vertical' }, 400, 800);
     expect(toScreen(cam, { x: 105, y: 34 }).y).toBeLessThan(toScreen(cam, { x: 0, y: 34 }).y);
+  });
+  it('gira de 45° en 45°: ida y vuelta y el campo entero cabe', () => {
+    const { doc } = setup();
+    expect(pitchAngle(doc.pitch)).toBe(0);
+    expect(pitchAngle({ ...doc.pitch, orientation: 'vertical' })).toBe(-90);
+    expect(normAngle(-180 - 45)).toBe(135);
+    for (let angle = -180; angle < 180; angle += 45) {
+      const pitch = { ...doc.pitch, angle };
+      const cam = fitCamera(pitch, 390, 520);
+      const w = { x: 12.3, y: 45.6 };
+      const back = toWorld(cam, toScreen(cam, w));
+      expect(back.x).toBeCloseTo(w.x, 6);
+      expect(back.y).toBeCloseTo(w.y, 6);
+      const r = viewRect(pitch);
+      for (const [x, y] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]) {
+        const p = toScreen(cam, { x, y });
+        expect(p.x).toBeGreaterThan(-0.5);
+        expect(p.x).toBeLessThan(390.5);
+        expect(p.y).toBeGreaterThan(-0.5);
+        expect(p.y).toBeLessThan(520.5);
+      }
+    }
+  });
+  it('a 45° las fichas siguen de pie y se tocan donde se ven', () => {
+    const { doc, a } = setup();
+    const pitch = { ...doc.pitch, angle: -45 };
+    const cam = fitCamera(pitch, 600, 600);
+    const items = buildScene({ ...doc, pitch }, { state: { from: 0, to: 0, alpha: 0 } });
+    // El centro de la ficha cae sobre ella con cualquier giro.
+    expect(hitTest(items, { x: a.x, y: a.y }, 0.1, cam.rot)).toBe(a.id);
+    const it = items.find((i) => i.id === a.id)!;
+    const b = orientedBounds(it, cam.rot)!;
+    expect(b.x).toBeLessThan(a.x);
+    expect(b.x + b.w).toBeGreaterThan(a.x);
   });
 });
 
@@ -163,5 +198,64 @@ describe('edición', () => {
     const svg = boardToSVG(doc, 0, 300);
     expect(svg.startsWith('<svg')).toBe(true);
     expect(svg).toContain('<circle');
+  });
+});
+
+describe('flechas de acción (un solo momento)', () => {
+  const twoMoments = () => {
+    const { doc: d0, a, b } = setup();
+    const pass = { ...makeLine('pass', { x: 30, y: 30, objectId: a.id }, { x: 60, y: 40, objectId: b.id }), frames: [d0.frames[0].id] };
+    const ref = makeLine('reference', { x: 10, y: 10 }, { x: 10, y: 60 });
+    const doc = { ...d0, objects: [...d0.objects, pass, ref] };
+    return { doc: insertFrame(doc, 0).doc, pass, ref };
+  };
+
+  it('el pase se ve en su momento y no pasa al siguiente', () => {
+    const { doc, pass, ref } = twoMoments();
+    const p = doc.objects.find((o) => o.id === pass.id)!;
+    expect(p.frames).toEqual([doc.frames[0].id]);
+    expect(visibleInFrame(p, doc.frames, 0)).toBe(true);
+    expect(visibleInFrame(p, doc.frames, 1)).toBe(false);
+    // La línea de referencia sí sigue.
+    const r = doc.objects.find((o) => o.id === ref.id)!;
+    expect(visibleInFrame(r, doc.frames, 1)).toBe(true);
+  });
+
+  it('se mantiene mientras dura la acción y se apaga al final', () => {
+    const { doc, pass } = twoMoments();
+    const p = doc.objects.find((o) => o.id === pass.id)!;
+    expect(opacityAt(p, doc.frames, { from: 0, to: 1, alpha: 0.5 })).toBe(1);
+    expect(opacityAt(p, doc.frames, { from: 0, to: 1, alpha: 0.85 })).toBeGreaterThan(0);
+    expect(opacityAt(p, doc.frames, { from: 0, to: 1, alpha: 0.85 })).toBeLessThan(1);
+    expect(opacityAt(p, doc.frames, { from: 0, to: 1, alpha: 1 })).toBe(0);
+  });
+
+  it('pizarras antiguas: la flecha copiada a otros momentos solo se ve en el primero', () => {
+    const { doc: d0, a, b } = setup();
+    let doc = insertFrame(insertFrame(d0, 0).doc, 1).doc;
+    const ids = doc.frames.map((f) => f.id);
+    const old = { ...makeLine('run', { x: 30, y: 30, objectId: a.id }, { x: 60, y: 40, objectId: b.id }), frames: ids.slice(1) };
+    const legacy = makeLine('pass', { x: 30, y: 30 }, { x: 60, y: 40 });
+    doc = { ...doc, objects: [...doc.objects, old, legacy] };
+    expect([0, 1, 2].map((i) => visibleInFrame(old, doc.frames, i))).toEqual([false, true, false]);
+    expect([0, 1, 2].map((i) => visibleInFrame(legacy, doc.frames, i))).toEqual([true, false, false]);
+    // Al quitar el primer momento, la acción de ese momento se va con él.
+    const rm = removeFrame(doc, 0);
+    expect(rm.objects.some((o) => o.id === legacy.id)).toBe(false);
+    expect(rm.objects.some((o) => o.id === old.id)).toBe(true);
+    // Dejar estático un momento conserva solo sus flechas.
+    const st = keepOnlyFrame(doc, 1);
+    expect(st.objects.some((o) => o.id === old.id)).toBe(true);
+    expect(st.objects.some((o) => o.id === legacy.id)).toBe(false);
+  });
+
+  it('en las plantillas tácticas cada flecha de acción vive en un solo momento', () => {
+    for (const tpl of TACTICS) {
+      const doc = tpl.build('t');
+      for (const o of doc.objects) {
+        if (o.type !== 'line' || o.kind === 'reference') continue;
+        expect(doc.frames.filter((_, i) => visibleInFrame(o, doc.frames, i)).length).toBe(1);
+      }
+    }
   });
 });

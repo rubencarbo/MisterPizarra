@@ -88,19 +88,46 @@ export function posAt(o: PlacedObject, frames: Frame[], st: PlayState): Pt {
   return { x: a.x + (b.x - a.x) * st.alpha, y: a.y + (b.y - a.y) * st.alpha };
 }
 
-export function visibleInFrame(o: BoardObject, frames: Frame[], index: number): boolean {
-  if (o.hidden) return false;
+/**
+ * Flechas de acción (pase, conducción, carrera, tiro…): son algo puntual, así
+ * que solo se ven en su momento y mientras dura el movimiento hacia el
+ * siguiente. Las líneas de referencia, zonas y dibujos a mano no.
+ */
+export function isAction(o: BoardObject): boolean {
+  return o.type === 'line' && o.kind !== 'reference';
+}
+
+/** Momento en que aparece un objeto (−1 si en ninguno). */
+export function firstFrameIndex(o: BoardObject, frames: Frame[]): number {
+  if (!o.frames) return 0;
+  return frames.findIndex((f) => o.frames!.includes(f.id));
+}
+
+/** ¿Forma parte el objeto de ese momento? (sin contar si está oculto). */
+export function inFrame(o: BoardObject, frames: Frame[], index: number): boolean {
+  // Una acción vive solo en su primer momento (también en pizarras antiguas
+  // en las que la flecha se copiaba a los momentos siguientes).
+  if (isAction(o)) return index === firstFrameIndex(o, frames);
   if (!o.frames) return true;
   const f = frames[index];
   return !!f && o.frames.includes(f.id);
 }
 
+export function visibleInFrame(o: BoardObject, frames: Frame[], index: number): boolean {
+  return !o.hidden && inFrame(o, frames, index);
+}
+
 /** Opacidad (0..1) para fundidos de aparición/desaparición entre momentos. */
+/** Parte final del paso entre momentos en que una flecha de acción se apaga (o aparece). */
+export const ACTION_FADE = 0.3;
+
 export function opacityAt(o: BoardObject, frames: Frame[], st: PlayState): number {
   const a = visibleInFrame(o, frames, st.from) ? 1 : 0;
   if (st.from === st.to) return a;
   const b = visibleInFrame(o, frames, st.to) ? 1 : 0;
-  return a + (b - a) * st.alpha;
+  // La flecha de una acción se mantiene mientras se ejecuta y se apaga al final.
+  const k = isAction(o) ? Math.min(1, Math.max(0, (st.alpha - (1 - ACTION_FADE)) / ACTION_FADE)) : st.alpha;
+  return k >= 1 ? b : a + (b - a) * k;
 }
 
 /** Objetos que se mueven entre el momento i-1 y el i (para dibujar estelas). */

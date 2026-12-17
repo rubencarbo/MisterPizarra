@@ -892,7 +892,6 @@ export const CA: Record<string, string> = {
   "con dos dedos (pellizca para ampliar). Un solo dedo no mueve el campo. Con ratón: Ctrl + rueda.": "amb dos dits (pessiga per ampliar). Un sol dit no mou el camp. Amb ratolí: Ctrl + roda.",
   "Editar:": "Editar:",
   "Flechas:": "Fletxes:",
-  "elige Pase, Conducción o Carrera y arrastra sobre el campo desde el jugador.": "tria Passada, Conducció o Cursa i arrossega sobre el camp des del jugador.",
   "Animar:": "Animar:",
   "Ejercicios y jugadas de ejemplo de la biblioteca inicial de la app; todo es editable. Los cambios de esta demostración no se guardan.": "Exercicis i jugades d’exemple de la biblioteca inicial de l’app; tot és editable. Els canvis d’aquesta demostració no es desen.",
   "Salida de balón en 1-4-3-3": "Sortida de pilota en 1-4-3-3",
@@ -961,4 +960,9 @@ export const CA: Record<string, string> = {
   "tienen forma de hexágono para distinguirlos del resto de su equipo.": "tenen forma d'hexàgon per distingir-los de la resta del seu equip.",
   "el botón «3D» muestra el campo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Es para ver y reproducir: al pulsar «Editar» se pasa al plano (2D) y, con «Listo», vuelve el 3D.": "el botó «3D» mostra el camp en perspectiva, amb les fitxes en relleu; en 3D, el botó de girar mou la càmera al voltant del camp. És per veure i reproduir: en prémer «Editar» es passa al pla (2D) i, amb «Fet», torna el 3D.",
   "Se edita en plano (2D); al pulsar «Listo» vuelve el 3D": "S'edita en pla (2D); en prémer «Fet» torna el 3D",
+  "Girar la cámara 45° alrededor del campo": "Girar la càmera 45° al voltant del camp",
+  "Girar el campo 45°": "Girar el camp 45°",
+  "el botón de arriba a la izquierda lo gira de 45° en 45° (en diagonal, vertical, horizontal…).": "el botó de dalt a l'esquerra el gira de 45° en 45° (en diagonal, vertical, horitzontal…).",
+  "elige «2D | 3D» debajo del campo para verlo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Es para ver y reproducir: al pulsar «Editar» se pasa al plano (2D) y, con «Listo», vuelve el 3D.": "tria «2D | 3D» sota el camp per veure'l en perspectiva, amb les fitxes en relleu; en 3D, el botó de girar mou la càmera al voltant del camp. És per veure i reproduir: en prémer «Editar» es passa al pla (2D) i, amb «Fet», torna el 3D.",
+  "elige Pase, Conducción o Carrera y arrastra sobre el campo desde el jugador. Cada flecha es una acción de su momento: se ve mientras se ejecuta y en el momento siguiente ya no está.": "tria Passada, Conducció o Cursa i arrossega sobre el camp des del jugador. Cada fletxa és una acció del seu moment: es veu mentre s'executa i en el moment següent ja no hi és.",
 };

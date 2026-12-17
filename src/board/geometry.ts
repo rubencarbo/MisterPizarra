@@ -47,15 +47,40 @@ export function tokenRadius(p: PitchSettings): number {
   return 2.05 * viewUnit(p) * (p.tokenScale || 1);
 }
 
-/** Tamaño de la vista tal y como se ve en pantalla (tras orientar). */
-export function orientedSize(r: Rect, o: Orientation): { w: number; h: number } {
-  return o === 'vertical' ? { w: r.h, h: r.w } : { w: r.w, h: r.h };
+/** Ángulo (grados) entre −180 y 180. */
+export function normAngle(a: number): number {
+  const x = (((a + 180) % 360) + 360) % 360 - 180;
+  return Object.is(x, -0) ? 0 : x;
 }
+
+/** Giro del campo en pantalla (grados): el guardado o, si no hay, el de la orientación. */
+export function pitchAngle(p: PitchSettings): number {
+  return normAngle(p.angle ?? (p.orientation === 'vertical' ? -90 : 0));
+}
+
+/** Orientación equivalente a un giro (para quien solo entiende horizontal/vertical). */
+export function angleOrientation(a: number): Orientation {
+  return Math.abs(Math.abs(normAngle(a)) - 90) < 1 ? 'vertical' : 'horizontal';
+}
+
+/** Tamaño que ocupa en pantalla un rectángulo girado `angle` grados. */
+export function rotatedSize(r: Rect, angle: number): { w: number; h: number } {
+  const a = (angle * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const s = Math.abs(Math.sin(a));
+  return { w: r.w * c + r.h * s, h: r.w * s + r.h * c };
+}
+
+/** Tamaño de la vista tal y como se ve en pantalla (tras girar). */
+export function viewSize(p: PitchSettings): { w: number; h: number } {
+  return rotatedSize(viewRect(p), pitchAngle(p));
+}
+
 
 /**
  * Cámara: pantalla = T + s · R · (mundo − c)
  * - c: centro de la vista en el mundo
- * - R: rotación (−90° en vertical: la portería derecha queda arriba)
+ * - R: giro `rot` en grados, de 45 en 45 (−90° en vertical: la portería derecha queda arriba)
  * - s: píxeles por metro; T: punto de pantalla donde cae c.
  *
  * Con `p3` la cámara es en perspectiva (modo 3D): el campo se gira `yaw`
@@ -64,7 +89,7 @@ export function orientedSize(r: Rect, o: Orientation): { w: number; h: number } 
  */
 export interface Camera {
   s: number;
-  rot: 0 | -90;
+  rot: number;
   cx: number;
   cy: number;
   tx: number;
@@ -124,11 +149,12 @@ export function fitCamera(p: PitchSettings, width: number, height: number, zoom 
     const s = Math.min(width / (x1 - x0), height / (y1 - y0)) * zoom;
     return { s, rot: 0, cx, cy, tx: width / 2 + pan.x - (s * (x0 + x1)) / 2, ty: height / 2 + pan.y - (s * (y0 + y1)) / 2, p3: q };
   }
-  const o = orientedSize(r, p.orientation);
+  const rot = pitchAngle(p);
+  const o = rotatedSize(r, rot);
   const fit = Math.min(width / o.w, height / o.h);
   return {
     s: fit * zoom,
-    rot: p.orientation === 'vertical' ? -90 : 0,
+    rot,
     cx,
     cy,
     tx: width / 2 + pan.x,
@@ -147,17 +173,27 @@ export function project(cam: Camera, x: number, y: number, z = 0): { x: number; 
   return { x: cam.tx + cam.s * r.x, y: cam.ty + cam.s * r.y, k: q.D / r.d };
 }
 
+/** Gira un vector `deg` grados (en pantalla, con la y hacia abajo: positivo = horario). */
+export function rotate(p: Pt, deg: number): Pt {
+  if (!deg) return p;
+  // Valores exactos en los múltiplos de 90° (sin restos de coma flotante).
+  const n = normAngle(deg);
+  if (n === -90) return { x: p.y, y: -p.x };
+  if (n === 90) return { x: -p.y, y: p.x };
+  if (n === -180) return { x: -p.x, y: -p.y };
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
+}
+
 export function toScreen(cam: Camera, pt: Pt): Pt {
   if (cam.p3) {
     const p = project(cam, pt.x, pt.y, 0);
     return { x: p.x, y: p.y };
   }
-  const dx = pt.x - cam.cx;
-  const dy = pt.y - cam.cy;
-  // R(-90): (x, y) -> (y, -x)
-  const rx = cam.rot === -90 ? dy : dx;
-  const ry = cam.rot === -90 ? -dx : dy;
-  return { x: cam.tx + cam.s * rx, y: cam.ty + cam.s * ry };
+  const r = rotate({ x: pt.x - cam.cx, y: pt.y - cam.cy }, cam.rot);
+  return { x: cam.tx + cam.s * r.x, y: cam.ty + cam.s * r.y };
 }
 
 /** Punto del mundo bajo un punto de pantalla (sobre el suelo o, en 3D, a la altura `z`). */
@@ -172,12 +208,8 @@ export function toWorld(cam: Camera, pt: Pt, z = 0): Pt {
     const qx = a * d;
     return { x: cam.cx + qx * q.cy + qy * q.sy, y: cam.cy - qx * q.sy + qy * q.cy };
   }
-  const ax = (pt.x - cam.tx) / cam.s;
-  const ay = (pt.y - cam.ty) / cam.s;
-  // R^-1(+90): (a, b) -> (-b, a)
-  const wx = cam.rot === -90 ? -ay : ax;
-  const wy = cam.rot === -90 ? ax : ay;
-  return { x: wx + cam.cx, y: wy + cam.cy };
+  const w = rotate({ x: (pt.x - cam.tx) / cam.s, y: (pt.y - cam.ty) / cam.s }, -cam.rot);
+  return { x: w.x + cam.cx, y: w.y + cam.cy };
 }
 
 /** Convierte un desplazamiento de pantalla en desplazamiento del mundo (en 3D, alrededor de `at`). */
@@ -188,9 +220,7 @@ export function screenDeltaToWorld(cam: Camera, dx: number, dy: number, at?: Pt)
     const b = toWorld(cam, { x: base.x + dx, y: base.y + dy });
     return { x: b.x - a.x, y: b.y - a.y };
   }
-  const ax = dx / cam.s;
-  const ay = dy / cam.s;
-  return cam.rot === -90 ? { x: -ay, y: ax } : { x: ax, y: ay };
+  return rotate({ x: dx / cam.s, y: dy / cam.s }, -cam.rot);
 }
 
 /** Zoom manteniendo fijo el punto de pantalla `focus`. Devuelve el nuevo pan. */

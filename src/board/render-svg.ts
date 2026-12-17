@@ -1,5 +1,5 @@
 import type { BoardDoc } from './model';
-import { fitCamera, orientedSize, viewRect, type Camera } from './geometry';
+import { fitCamera, viewSize, type Camera } from './geometry';
 import { buildScene, type Prim, type SceneItem } from './scene';
 import { frameState } from './animation';
 
@@ -51,14 +51,14 @@ export function itemsToSVG(items: SceneItem[], cam: Camera, width: number, heigh
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" ` +
     `font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">` +
+    (items[0]?.bg ? `<rect width="${n(width)}" height="${n(height)}" fill="${items[0].bg}"/>` : '') +
     `<g transform="${tr}">${items.map((it) => item(it, cam)).join('')}</g></svg>`
   );
 }
 
 /** SVG estático del documento en un momento dado (miniaturas, impresión). */
 export function boardToSVG(doc: BoardDoc, frameIndex = 0, width = 480): string {
-  const r = viewRect(doc.pitch);
-  const o = orientedSize(r, doc.pitch.orientation);
+  const o = viewSize(doc.pitch);
   const height = Math.round((width * o.h) / o.w);
   const cam = fitCamera(doc.pitch, width, height);
   const items = buildScene(doc, { state: frameState(frameIndex) });

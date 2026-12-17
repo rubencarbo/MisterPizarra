@@ -14,6 +14,12 @@ export class DiagramBuilder {
   doc: BoardDoc;
   private refs = new Map<string, string>();
   private frame = 0;
+  /**
+   * Cómo se leen las flechas de acción escritas tras `next()`: por defecto son
+   * la acción que sale de ese momento; con `true`, la que acaba de llevar a él
+   * (y entonces se ven en el momento anterior, mientras se ejecuta).
+   */
+  arrowsAfterMove = false;
 
   constructor(teamId: string, name: string, view: PitchViewKind = 'free', free: { w: number; h: number } = { w: 30, h: 20 }) {
     this.doc = newBoard(teamId, 'exercise', tr(name));
@@ -87,7 +93,12 @@ export class DiagramBuilder {
   line(kind: LineKind, a: Ref, b: Ref, control?: P) {
     const l = makeLine(kind, this.anchor(a), this.anchor(b));
     if (control) l.control = { x: control[0], y: control[1] };
-    this.add(l);
+    if (kind === 'reference') this.add(l);
+    else {
+      // Una acción (pase, conducción, carrera…) se ve solo en su momento.
+      const k = this.arrowsAfterMove ? Math.max(0, this.frame - 1) : this.frame;
+      this.doc = { ...this.doc, objects: [...this.doc.objects, { ...l, frames: [this.doc.frames[k].id] }] };
+    }
     return this;
   }
 

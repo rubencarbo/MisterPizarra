@@ -6,9 +6,10 @@
 import { uid } from '../domain/id';
 import type { Anchor, BoardDoc, BoardObject, PlacedObject, Pt } from './model';
 import { isPlaced } from './model';
-import { posAtFrame, frameState } from './animation';
+import { posAtFrame, frameState, firstFrameIndex, inFrame, isAction } from './animation';
 import { resolveAnchor } from './scene';
 import { newFrame } from './factory';
+import { rotate } from './geometry';
 
 export function getObj(doc: BoardDoc, id: string): BoardObject | undefined {
   return doc.objects.find((o) => o.id === id);
@@ -191,6 +192,8 @@ export function insertFrame(doc: BoardDoc, afterIndex: number): { doc: BoardDoc;
   const prev = doc.frames[afterIndex];
   const frames = [...doc.frames.slice(0, afterIndex + 1), f, ...doc.frames.slice(afterIndex + 1)];
   const objects = doc.objects.map((o) => {
+    // Las flechas de acción (pase, conducción…) no pasan al momento nuevo.
+    if (isAction(o)) return o.frames ? o : ({ ...o, frames: doc.frames.slice(0, 1).map((x) => x.id) } as BoardObject);
     if (o.frames && prev && o.frames.includes(prev.id)) return { ...o, frames: [...o.frames, f.id] } as BoardObject;
     return o;
   });
@@ -204,6 +207,8 @@ export function removeFrame(doc: BoardDoc, index: number): BoardDoc {
   if (index === 0) frames = [{ ...frames[0], duration: 0 }, ...frames.slice(1)];
   const nextId = index === 0 ? doc.frames[1].id : undefined;
   const objects = doc.objects
+    // Las acciones de ese momento se van con él.
+    .filter((o) => !(isAction(o) && firstFrameIndex(o, doc.frames) === index))
     .map((o): BoardObject => {
       let out: BoardObject = o;
       if (isPlaced(o)) {
@@ -233,7 +238,7 @@ export function keepOnlyFrame(doc: BoardDoc, index: number): BoardDoc {
   const keep = doc.frames[index];
   if (!keep) return doc;
   const objects = doc.objects
-    .filter((o) => !o.frames || o.frames.includes(keep.id))
+    .filter((o) => inFrame(o, doc.frames, index))
     .map((o): BoardObject => {
       let out: BoardObject = { ...o, frames: undefined };
       if (isPlaced(o)) {
@@ -288,9 +293,9 @@ export function visibilityMode(doc: BoardDoc, o: BoardObject): Visibility | 'cus
 
 export type AlignMode = 'left' | 'hcenter' | 'right' | 'top' | 'vmiddle' | 'bottom';
 
-/** Convierte a ejes de pantalla (sin escala) y de vuelta, según orientación. */
-const toScr = (p: Pt, rot: number): Pt => (rot === -90 ? { x: p.y, y: -p.x } : p);
-const fromScr = (p: Pt, rot: number): Pt => (rot === -90 ? { x: -p.y, y: p.x } : p);
+/** Convierte a ejes de pantalla (sin escala) y de vuelta, según el giro del campo. */
+const toScr = (p: Pt, rot: number): Pt => rotate(p, rot);
+const fromScr = (p: Pt, rot: number): Pt => rotate(p, -rot);
 
 export function alignObjects(doc: BoardDoc, ids: string[], mode: AlignMode, frameIndex: number, rot: number): BoardDoc {
   const placed = doc.objects.filter((o): o is PlacedObject => ids.includes(o.id) && isPlaced(o) && !o.locked);

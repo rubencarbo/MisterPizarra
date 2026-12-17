@@ -125,25 +125,6 @@
   display: grid;
   place-items: center;
 }
-.st-3d {
-  position: absolute;
-  left: 10px;
-  top: 62px;
-  z-index: 2;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff !important;
-  font-weight: 800;
-  font-size: 15px;
-  letter-spacing: 0.02em;
-}
-.st-3d.on {
-  background: rgba(255, 255, 255, 0.92);
-  color: #0e1a13 !important;
-}
 /* Franja de avisos, entre el campo y la barra de fichas (nunca encima del campo). */
 .st-hint {
   flex: none;
@@ -465,6 +446,35 @@
   gap: 6px;
   min-height: 44px;
 }
+/* Cambio de vista 2D / 3D (segmentado, debajo del campo). */
+.st-seg {
+  flex: none;
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 12px;
+  background: var(--st-surface-2);
+  border: 1px solid var(--st-line);
+}
+.st-seg button {
+  min-width: 44px;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+.st-seg button.on {
+  background: var(--st-accent);
+  color: var(--st-accent-ink);
+}
+.st-viewrow .grow {
+  flex: 1;
+}
 .st-play {
   width: 48px;
   height: 48px;
@@ -559,9 +569,11 @@
     background: color-mix(in srgb, var(--st-ink) 7%, transparent);
   }
   .st-zoom button:hover,
-  .st-rotate:hover,
-  .st-3d:not(.on):hover {
+  .st-rotate:hover {
     background: rgba(255, 255, 255, 0.15);
+  }
+  .st-seg button:not(.on):hover {
+    background: color-mix(in srgb, var(--st-ink) 7%, transparent);
   }
   .st-cb:hover {
     background: color-mix(in srgb, var(--st-ink) 7%, transparent);

@@ -8,7 +8,8 @@
  *   arrastrando, y las flechas se dibujan eligiendo el tipo y arrastrando.
  * - Un toque selecciona; dos toques abren encima una barra con sus opciones.
  * - Arriba a la izquierda, un botón gira el campo (horizontal / vertical) y,
- *   debajo, otro pasa a la vista 3D (en 3D, girar mueve la cámara).
+ *   debajo, otro pasa a la vista 3D (en 3D, girar mueve la cámara). El 3D es
+ *   solo para ver y reproducir: al editar se vuelve al plano.
  * - Los avisos van en una franja entre el campo y la barra, nunca encima.
  *
  * Lo usan la app (editor de pizarras) y la demostración publicada.
@@ -117,7 +118,6 @@ export function BoardStudio({
         return { x: r.left - hb.left, y: r.top - hb.top, w: r.width, h: r.height };
       });
     };
-    if (prefer3D) v.set3D(true);
     setView(v);
     if (viewRef) viewRef.current = v;
     const unsub = v.subscribe(force);
@@ -139,7 +139,11 @@ export function BoardStudio({
   useEffect(() => {
     if (!view) return;
     if (editing) view.pause();
+    // El 3D es solo para ver: al editar se pasa al plano y, al terminar, vuelve.
+    if (editing && view.view3d && view.doc.objects.length) say(t('Se edita en plano (2D); al pulsar «Listo» vuelve el 3D'));
+    else say(null);
     view.setEditable(editing);
+    if (!editing && prefer3D !== null) view.set3D(true, prefer3D);
     setLabelEdit(null);
     setSheet(null);
   }, [editing, view]);
@@ -212,7 +216,7 @@ export function BoardStudio({
           </button>
         )}
         {v && <RotateButton v={v} canEdit={canEdit} />}
-        {v && <View3DButton v={v} />}
+        {v && !editing && <View3DButton v={v} />}
         {v && <ZoomControls v={v} />}
         {sheet === 'pitch' && v && <PitchSheet v={v} onClose={() => setSheet(null)} />}
         {sheet === 'more' && v && (
@@ -723,7 +727,10 @@ function RotateButton({ v, canEdit }: { v: BoardView; canEdit: boolean }) {
   const rotate = () => {
     v.openMenu(false);
     // En 3D la cámara da la vuelta al campo (solo cambia cómo se ve).
-    if (v.view3d) v.orbit3D();
+    if (v.view3d) {
+      v.orbit3D();
+      prefer3D = v.view3d?.yaw ?? null;
+    }
     else if (canEdit) {
       v.setViewOrientation(null);
       v.mutate((d) => ({ ...d, pitch: { ...d.pitch, orientation: next } }));
@@ -737,8 +744,8 @@ function RotateButton({ v, canEdit }: { v: BoardView; canEdit: boolean }) {
   );
 }
 
-/** La vista 3D se recuerda al abrir otra pizarra. */
-let prefer3D = false;
+/** La vista 3D (y desde dónde se mira) se recuerda al editar y al abrir otra pizarra. */
+let prefer3D: number | null = null;
 
 function View3DButton({ v }: { v: BoardView }) {
   const on = !!v.view3d;
@@ -751,8 +758,8 @@ function View3DButton({ v }: { v: BoardView }) {
       title={label}
       onClick={() => {
         v.openMenu(false);
-        prefer3D = !on;
         v.set3D(!on);
+        prefer3D = v.view3d?.yaw ?? null;
       }}
     >
       {on ? '2D' : '3D'}

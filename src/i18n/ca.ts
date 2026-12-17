@@ -957,7 +957,8 @@ export const CA: Record<string, string> = {
   "Ver en plano (2D)": "Veure en pla (2D)",
   "Ver en 3D": "Veure en 3D",
   "Vista 3D:": "Vista 3D:",
-  "el botón «3D» muestra el campo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Se puede editar y reproducir igual.": "el botó «3D» mostra el camp en perspectiva, amb les fitxes en relleu; en 3D, el botó de girar mou la càmera al voltant del camp. Es pot editar i reproduir igual.",
   "Porteros:": "Porters:",
   "tienen forma de hexágono para distinguirlos del resto de su equipo.": "tenen forma d'hexàgon per distingir-los de la resta del seu equip.",
+  "el botón «3D» muestra el campo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Es para ver y reproducir: al pulsar «Editar» se pasa al plano (2D) y, con «Listo», vuelve el 3D.": "el botó «3D» mostra el camp en perspectiva, amb les fitxes en relleu; en 3D, el botó de girar mou la càmera al voltant del camp. És per veure i reproduir: en prémer «Editar» es passa al pla (2D) i, amb «Fet», torna el 3D.",
+  "Se edita en plano (2D); al pulsar «Listo» vuelve el 3D": "S'edita en pla (2D); en prémer «Fet» torna el 3D",
 };

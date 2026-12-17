@@ -260,8 +260,9 @@ export class BoardView {
     this.emit();
   }
 
-  /** Activa o desactiva la vista 3D (no cambia el documento). */
+  /** Activa o desactiva la vista 3D (no cambia el documento). Solo para ver: al editar, siempre en plano. */
   set3D(on: boolean, yaw = this.view3d?.yaw ?? -45) {
+    if (on && this.editable) return;
     this.view3d = on ? { yaw } : null;
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
@@ -320,6 +321,12 @@ export class BoardView {
 
   setEditable(v: boolean) {
     this.editable = v;
+    // Se edita siempre en plano (2D).
+    if (v && this.view3d) {
+      this.view3d = null;
+      this.zoom = 1;
+      this.pan = { x: 0, y: 0 };
+    }
     if (!v) {
       this.selection = [];
       this.tool = 'select';

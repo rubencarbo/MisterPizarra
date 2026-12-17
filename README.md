@@ -32,7 +32,8 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   perspectiva, en diagonal, con césped a franjas y gradas a lo lejos; las
   fichas son discos con relieve y sombra, el balón y los conos tienen volumen y
   las porterías, red. En 3D el botón de girar mueve la cámara alrededor del
-  campo. Se edita, se reproduce y se exporta (imagen y vídeo) igual que en 2D.
+  campo. Es para ver, reproducir y exportar (imagen y vídeo): al pulsar
+  «Editar» la pizarra pasa al plano (2D) y, con «Listo», vuelve el 3D.
 - **Porteros con otra forma**: el portero es un hexágono (en 3D, un prisma
   hexagonal) para distinguirlo de los jugadores de su equipo.
 - **Avisos fuera del campo**: las explicaciones («toca una ficha de abajo…»,

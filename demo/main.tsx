@@ -343,7 +343,7 @@ function Demo() {
                 <b>{t('Girar el campo:')}</b> {t('el botón de arriba a la izquierda lo pone en vertical u horizontal.')}
               </li>
               <li>
-                <b>{t('Vista 3D:')}</b> {t('el botón «3D» muestra el campo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Se puede editar y reproducir igual.')}
+                <b>{t('Vista 3D:')}</b> {t('el botón «3D» muestra el campo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Es para ver y reproducir: al pulsar «Editar» se pasa al plano (2D) y, con «Listo», vuelve el 3D.')}
               </li>
               <li>
                 <b>{t('Porteros:')}</b> {t('tienen forma de hexágono para distinguirlos del resto de su equipo.')}

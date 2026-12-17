@@ -57,6 +57,10 @@ export function orientedSize(r: Rect, o: Orientation): { w: number; h: number } 
  * - c: centro de la vista en el mundo
  * - R: rotación (−90° en vertical: la portería derecha queda arriba)
  * - s: píxeles por metro; T: punto de pantalla donde cae c.
+ *
+ * Con `p3` la cámara es en perspectiva (modo 3D): el campo se gira `yaw`
+ * grados y se mira inclinado `tilt` grados desde la vertical, a una
+ * distancia D. `s` es la escala en el centro de la vista.
  */
 export interface Camera {
   s: number;
@@ -65,23 +69,89 @@ export interface Camera {
   cy: number;
   tx: number;
   ty: number;
+  p3?: Persp;
 }
 
-export function fitCamera(p: PitchSettings, width: number, height: number, zoom = 1, pan: Pt = { x: 0, y: 0 }): Camera {
+/** Perspectiva: giro (yaw), inclinación (tilt) y distancia D (metros). */
+export interface Persp {
+  cy: number;
+  sy: number;
+  ct: number;
+  st: number;
+  D: number;
+}
+
+/** Modo 3D: giro de la cámara alrededor del campo (grados). */
+export interface View3D {
+  yaw: number;
+}
+
+/** Inclinación de la cámara 3D desde la vertical (grados) y distancia relativa al tamaño de la vista. */
+export const TILT_3D = 36;
+const DIST_3D = 2.5;
+
+function persp(p: PitchSettings, v: View3D): Persp {
   const r = viewRect(p);
+  const y = (v.yaw * Math.PI) / 180;
+  const t = (TILT_3D * Math.PI) / 180;
+  return { cy: Math.cos(y), sy: Math.sin(y), ct: Math.cos(t), st: Math.sin(t), D: DIST_3D * Math.max(r.w, r.h) };
+}
+
+/** Proyección de un punto (x, y, z) con escala 1 y origen 0: devuelve pantalla relativa y profundidad. */
+function proj(q: Persp, dx: number, dy: number, z: number): { x: number; y: number; d: number } {
+  const qx = dx * q.cy - dy * q.sy;
+  const qy = dx * q.sy + dy * q.cy;
+  const d = Math.max(q.D * 0.05, q.D - qy * q.st - z * q.ct);
+  return { x: (q.D * qx) / d, y: (q.D * (qy * q.ct - z * q.st)) / d, d };
+}
+
+export function fitCamera(p: PitchSettings, width: number, height: number, zoom = 1, pan: Pt = { x: 0, y: 0 }, view3d?: View3D | null): Camera {
+  const r = viewRect(p);
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  if (view3d) {
+    const q = persp(p, view3d);
+    const cs = [
+      [r.x, r.y],
+      [r.x + r.w, r.y],
+      [r.x, r.y + r.h],
+      [r.x + r.w, r.y + r.h],
+    ].map(([x, y]) => proj(q, x - cx, y - cy, 0));
+    const x0 = Math.min(...cs.map((c) => c.x));
+    const x1 = Math.max(...cs.map((c) => c.x));
+    const y0 = Math.min(...cs.map((c) => c.y));
+    const y1 = Math.max(...cs.map((c) => c.y));
+    const s = Math.min(width / (x1 - x0), height / (y1 - y0)) * zoom;
+    return { s, rot: 0, cx, cy, tx: width / 2 + pan.x - (s * (x0 + x1)) / 2, ty: height / 2 + pan.y - (s * (y0 + y1)) / 2, p3: q };
+  }
   const o = orientedSize(r, p.orientation);
   const fit = Math.min(width / o.w, height / o.h);
   return {
     s: fit * zoom,
     rot: p.orientation === 'vertical' ? -90 : 0,
-    cx: r.x + r.w / 2,
-    cy: r.y + r.h / 2,
+    cx,
+    cy,
     tx: width / 2 + pan.x,
     ty: height / 2 + pan.y,
   };
 }
 
+/** Punto de pantalla de un punto del mundo a altura `z` (metros; solo cuenta en 3D). */
+export function project(cam: Camera, x: number, y: number, z = 0): { x: number; y: number; k: number } {
+  const q = cam.p3;
+  if (!q) {
+    const p = toScreen(cam, { x, y });
+    return { x: p.x, y: p.y, k: 1 };
+  }
+  const r = proj(q, x - cam.cx, y - cam.cy, z);
+  return { x: cam.tx + cam.s * r.x, y: cam.ty + cam.s * r.y, k: q.D / r.d };
+}
+
 export function toScreen(cam: Camera, pt: Pt): Pt {
+  if (cam.p3) {
+    const p = project(cam, pt.x, pt.y, 0);
+    return { x: p.x, y: p.y };
+  }
   const dx = pt.x - cam.cx;
   const dy = pt.y - cam.cy;
   // R(-90): (x, y) -> (y, -x)
@@ -90,7 +160,18 @@ export function toScreen(cam: Camera, pt: Pt): Pt {
   return { x: cam.tx + cam.s * rx, y: cam.ty + cam.s * ry };
 }
 
-export function toWorld(cam: Camera, pt: Pt): Pt {
+/** Punto del mundo bajo un punto de pantalla (sobre el suelo o, en 3D, a la altura `z`). */
+export function toWorld(cam: Camera, pt: Pt, z = 0): Pt {
+  const q = cam.p3;
+  if (q) {
+    const a = (pt.x - cam.tx) / (cam.s * q.D);
+    // Por encima del horizonte no hay suelo: se limita.
+    const b = Math.max((pt.y - cam.ty) / (cam.s * q.D), -0.9 * (q.ct / q.st));
+    const qy = (b * (q.D - z * q.ct) + z * q.st) / (q.ct + b * q.st);
+    const d = q.D - qy * q.st - z * q.ct;
+    const qx = a * d;
+    return { x: cam.cx + qx * q.cy + qy * q.sy, y: cam.cy - qx * q.sy + qy * q.cy };
+  }
   const ax = (pt.x - cam.tx) / cam.s;
   const ay = (pt.y - cam.ty) / cam.s;
   // R^-1(+90): (a, b) -> (-b, a)
@@ -99,8 +180,14 @@ export function toWorld(cam: Camera, pt: Pt): Pt {
   return { x: wx + cam.cx, y: wy + cam.cy };
 }
 
-/** Convierte un desplazamiento de pantalla en desplazamiento del mundo. */
-export function screenDeltaToWorld(cam: Camera, dx: number, dy: number): Pt {
+/** Convierte un desplazamiento de pantalla en desplazamiento del mundo (en 3D, alrededor de `at`). */
+export function screenDeltaToWorld(cam: Camera, dx: number, dy: number, at?: Pt): Pt {
+  if (cam.p3) {
+    const base = at ? toScreen(cam, at) : { x: cam.tx, y: cam.ty };
+    const a = toWorld(cam, base);
+    const b = toWorld(cam, { x: base.x + dx, y: base.y + dy });
+    return { x: b.x - a.x, y: b.y - a.y };
+  }
   const ax = dx / cam.s;
   const ay = dy / cam.s;
   return cam.rot === -90 ? { x: -ay, y: ax } : { x: ax, y: ay };
@@ -115,12 +202,28 @@ export function zoomAround(
   pan: Pt,
   newZoom: number,
   focus: Pt,
+  view3d?: View3D | null,
 ): Pt {
-  const cam = fitCamera(p, width, height, zoom, pan);
+  const cam = fitCamera(p, width, height, zoom, pan, view3d);
   const world = toWorld(cam, focus);
-  const cam2 = fitCamera(p, width, height, newZoom, pan);
+  const cam2 = fitCamera(p, width, height, newZoom, pan, view3d);
   const sc = toScreen(cam2, world);
   return { x: pan.x + (focus.x - sc.x), y: pan.y + (focus.y - sc.y) };
+}
+
+/** Proporción (ancho / alto) de la imagen en 3D. */
+export function aspect3D(p: PitchSettings, v: View3D): number {
+  const c = fitCamera(p, 1000, 1000, 1, { x: 0, y: 0 }, v);
+  const r = viewRect(p);
+  const pts = [
+    [r.x, r.y],
+    [r.x + r.w, r.y],
+    [r.x, r.y + r.h],
+    [r.x + r.w, r.y + r.h],
+  ].map(([x, y]) => project(c, x, y, 0));
+  const w = Math.max(...pts.map((q) => q.x)) - Math.min(...pts.map((q) => q.x));
+  const h = Math.max(...pts.map((q) => q.y)) - Math.min(...pts.map((q) => q.y));
+  return w / h;
 }
 
 export function snapPt(pt: Pt, step: number): Pt {

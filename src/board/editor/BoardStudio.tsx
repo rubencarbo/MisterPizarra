@@ -7,7 +7,9 @@
  *   centro…); también se puede arrastrar hasta su sitio. Se mueven pulsando y
  *   arrastrando, y las flechas se dibujan eligiendo el tipo y arrastrando.
  * - Un toque selecciona; dos toques abren encima una barra con sus opciones.
- * - Arriba a la izquierda, un botón gira el campo (horizontal / vertical).
+ * - Arriba a la izquierda, un botón gira el campo (horizontal / vertical) y,
+ *   debajo, otro pasa a la vista 3D (en 3D, girar mueve la cámara).
+ * - Los avisos van en una franja entre el campo y la barra, nunca encima.
  *
  * Lo usan la app (editor de pizarras) y la demostración publicada.
  */
@@ -21,7 +23,7 @@ import { VIEW_LABELS } from '../geometry';
 import type { Complexity } from '../../domain/types';
 import { Icon } from '../../ui/Icon';
 import { msg, t, tn } from '../../i18n';
-import { COMPLEXITY_ORDER, DRAW_HINTS, LINE_CHOICES, MAIN_ITEMS, MAIN_LINES, MORE_GROUPS, PaletteIcon, teamName, type PaletteItem } from './palette';
+import { COMPLEXITY_ORDER, DRAW_HINTS, LINE_CHOICES, MAIN_BAR, MORE_GROUPS, PaletteIcon, teamName, type PaletteItem } from './palette';
 import './studio.css';
 
 export interface BoardStudioProps {
@@ -110,11 +112,12 @@ export function BoardStudio({
       const host = hostRef.current;
       if (!host?.parentElement) return [];
       const hb = host.getBoundingClientRect();
-      return [...host.parentElement.querySelectorAll('.st-rotate, .st-zoom')].map((el) => {
+      return [...host.parentElement.querySelectorAll('.st-rotate, .st-3d, .st-zoom')].map((el) => {
         const r = el.getBoundingClientRect();
         return { x: r.left - hb.left, y: r.top - hb.top, w: r.width, h: r.height };
       });
     };
+    if (prefer3D) v.set3D(true);
     setView(v);
     if (viewRef) viewRef.current = v;
     const unsub = v.subscribe(force);
@@ -203,20 +206,13 @@ export function BoardStudio({
         {v && editing && !v.playing && (v.menuOpen || labelEdit) && (
           <ContextBar v={v} level={level} labelEdit={labelEdit} setLabelEdit={setLabelEdit} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} />
         )}
-        {v && editing && armed && armed !== 'pan' && (
-          <div className="st-armed" role="status">
-            <span>{t(armedHint(armed))}</span>
-            <button onClick={() => v.setTool('select')}>{armed === 'draw' ? t('Terminar') : t('Cancelar')}</button>
-          </div>
-        )}
-        {v && editing && empty && !armed && !flash && <div className="st-tip">{t('Toca una ficha de abajo para añadirla, o arrástrala a su sitio')}</div>}
-        {flash && <div className="st-tip">{flash}</div>}
         {v && !editing && canEdit && onEditingChange && (
           <button className="st-edit" onClick={() => onEditingChange(true)}>
             <Icon name="edit" size={18} /> {t('Editar')}
           </button>
         )}
         {v && <RotateButton v={v} canEdit={canEdit} />}
+        {v && <View3DButton v={v} />}
         {v && <ZoomControls v={v} />}
         {sheet === 'pitch' && v && <PitchSheet v={v} onClose={() => setSheet(null)} />}
         {sheet === 'more' && v && (
@@ -225,18 +221,34 @@ export function BoardStudio({
       </div>
 
       {editing && v && (
+        // Avisos fuera del campo: no tapan nada al colocar las fichas.
+        <div className={'st-hint' + (armed && armed !== 'pan' ? ' armed' : '')} role="status" aria-live="polite">
+          {armed && armed !== 'pan' ? (
+            <>
+              <span>{t(armedHint(armed))}</span>
+              <button onClick={() => v.setTool('select')}>{armed === 'draw' ? t('Terminar') : t('Cancelar')}</button>
+            </>
+          ) : (
+            <span>{flash ?? (empty ? t('Toca una ficha de abajo para añadirla, o arrástrala a su sitio') : finePointer() ? t('Arrastra las fichas para moverlas; doble clic en una, sus opciones') : t('Pulsa y arrastra las fichas para moverlas; dos toques en una, sus opciones'))}</span>
+          )}
+        </div>
+      )}
+
+      {editing && v && (
         <div className="st-palette" role="toolbar" aria-label={t('Elementos')}>
-          {MAIN_ITEMS.map((it) => (
-            <PlaceTile key={it.key} item={it} v={v} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={place} say={say} />
-          ))}
-          <span className="st-sep" />
-          {MAIN_LINES.map((it) => (
-            <button key={it.key} className={'st-tile' + (v.tool === it.tool ? ' on' : '')} aria-pressed={v.tool === it.tool} onClick={() => arm(it.tool!)}>
-              <PaletteIcon item={it} />
-              <span>{t(it.label)}</span>
-            </button>
-          ))}
-          <span className="st-sep" />
+          {MAIN_BAR.map((group, gi) => [
+            ...group.map((it) =>
+              it.place ? (
+                <PlaceTile key={it.key} item={it} v={v} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={place} say={say} />
+              ) : (
+                <button key={it.key} className={'st-tile' + (v.tool === it.tool ? ' on' : '')} aria-pressed={v.tool === it.tool} onClick={() => arm(it.tool!)}>
+                  <PaletteIcon item={it} />
+                  <span>{t(it.label)}</span>
+                </button>
+              ),
+            ),
+            <span key={'sep' + gi} className="st-sep" />,
+          ])}
           <button className={'st-tile' + (sheet === 'more' ? ' on' : '')} onClick={() => setSheet(sheet === 'more' ? null : 'more')} aria-expanded={sheet === 'more'}>
             <span className="st-more-ic">
               <Icon name="plus" size={22} />
@@ -707,10 +719,12 @@ function PitchSheet({ v, onClose }: { v: BoardView; onClose: () => void }) {
 /** Gira el campo: horizontal ⇄ vertical. Quien puede editar lo guarda en la pizarra. */
 function RotateButton({ v, canEdit }: { v: BoardView; canEdit: boolean }) {
   const next: Orientation = v.orientation === 'horizontal' ? 'vertical' : 'horizontal';
-  const label = next === 'vertical' ? t('Ver el campo en vertical') : t('Ver el campo en horizontal');
+  const label = v.view3d ? t('Girar la cámara alrededor del campo') : next === 'vertical' ? t('Ver el campo en vertical') : t('Ver el campo en horizontal');
   const rotate = () => {
     v.openMenu(false);
-    if (canEdit) {
+    // En 3D la cámara da la vuelta al campo (solo cambia cómo se ve).
+    if (v.view3d) v.orbit3D();
+    else if (canEdit) {
       v.setViewOrientation(null);
       v.mutate((d) => ({ ...d, pitch: { ...d.pitch, orientation: next } }));
       v.fit();
@@ -719,6 +733,29 @@ function RotateButton({ v, canEdit }: { v: BoardView; canEdit: boolean }) {
   return (
     <button className="st-rotate" onClick={rotate} aria-label={label} title={label}>
       <Icon name="orient" size={22} />
+    </button>
+  );
+}
+
+/** La vista 3D se recuerda al abrir otra pizarra. */
+let prefer3D = false;
+
+function View3DButton({ v }: { v: BoardView }) {
+  const on = !!v.view3d;
+  const label = on ? t('Ver en plano (2D)') : t('Ver en 3D');
+  return (
+    <button
+      className={'st-3d' + (on ? ' on' : '')}
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        v.openMenu(false);
+        prefer3D = !on;
+        v.set3D(!on);
+      }}
+    >
+      {on ? '2D' : '3D'}
     </button>
   );
 }

@@ -232,7 +232,7 @@ function ExportModal({ v, video: allowVideo, onClose }: { v: BoardView; video: b
 
   const png = async () => {
     const time = v.playing ? v.time : frameTime(doc.frames, v.frameIndex);
-    const blob = await exportPNG(doc, time, v.trails);
+    const blob = await exportPNG(doc, time, v.trails, 1920, v.view3d);
     setResult({ blob, name: `${base}${anim ? `-${v.frameIndex + 1}` : ''}.png` });
   };
 
@@ -240,7 +240,7 @@ function ExportModal({ v, video: allowVideo, onClose }: { v: BoardView; video: b
     abort.current = new AbortController();
     setProgress(0);
     try {
-      const r = await exportVideo(doc, { speed: v.speed, trails: v.trails, onProgress: setProgress, signal: abort.current.signal });
+      const r = await exportVideo(doc, { speed: v.speed, trails: v.trails, view3d: v.view3d, onProgress: setProgress, signal: abort.current.signal });
       setResult({ blob: r.blob, name: `${base}.${r.ext}` });
     } catch (e) {
       if ((e as Error).name !== 'AbortError') ui.toast((e as Error).message || t('No se pudo exportar el vídeo'));

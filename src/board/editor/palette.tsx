@@ -22,20 +22,27 @@ export interface PaletteItem {
 export const COMPLEXITY_ORDER: Record<Complexity, number> = { basic: 0, intermediate: 1, advanced: 2 };
 
 /** Lo que siempre está a mano en la barra inferior. */
-export const MAIN_ITEMS: PaletteItem[] = [
-  { key: 'player:A', label: msg('Jugador'), place: 'player:A', level: 'basic' },
-  { key: 'player:B', label: msg('Rival'), place: 'player:B', level: 'basic' },
-  { key: 'gk:A', label: msg('Portero'), place: 'gk:A', level: 'basic' },
-  { key: 'ball', label: msg('Balón'), place: 'ball', level: 'basic' },
-  { key: 'eq:cone', label: msg('Cono'), place: 'eq:cone', level: 'basic' },
-  { key: 'eq:minigoal', label: msg('Portería'), place: 'eq:minigoal', level: 'basic' },
-];
-
-export const MAIN_LINES: PaletteItem[] = [
-  { key: 'line:pass', label: msg('Pase'), tool: 'line:pass', level: 'basic' },
-  { key: 'line:dribble', label: msg('Conducción'), tool: 'line:dribble', level: 'basic' },
-  { key: 'line:run', label: msg('Carrera'), tool: 'line:run', level: 'basic' },
-  { key: 'draw', label: msg('Lápiz'), tool: 'draw', level: 'basic' },
+/**
+ * Barra de fichas, en este orden: jugadores rojo y azul y balón; lápiz y
+ * flechas (pase, conducción, carrera); portero, cono y portería; y «Más».
+ */
+export const MAIN_BAR: PaletteItem[][] = [
+  [
+    { key: 'player:A', label: msg('Jugador'), place: 'player:A', level: 'basic' },
+    { key: 'player:B', label: msg('Rival'), place: 'player:B', level: 'basic' },
+    { key: 'ball', label: msg('Balón'), place: 'ball', level: 'basic' },
+  ],
+  [
+    { key: 'draw', label: msg('Lápiz'), tool: 'draw', level: 'basic' },
+    { key: 'line:pass', label: msg('Pase'), tool: 'line:pass', level: 'basic' },
+    { key: 'line:dribble', label: msg('Conducción'), tool: 'line:dribble', level: 'basic' },
+    { key: 'line:run', label: msg('Carrera'), tool: 'line:run', level: 'basic' },
+  ],
+  [
+    { key: 'gk:A', label: msg('Portero'), place: 'gk:A', level: 'basic' },
+    { key: 'eq:cone', label: msg('Cono'), place: 'eq:cone', level: 'basic' },
+    { key: 'eq:minigoal', label: msg('Portería'), place: 'eq:minigoal', level: 'basic' },
+  ],
 ];
 
 /** El resto, agrupado en la hoja «Más». */
@@ -121,12 +128,9 @@ export function teamName(team: TeamSide, colors: Record<TeamSide, string> = DEFA
 // ---------------------------------------------------------------------------
 
 function Token({ color, gk }: { color: string; gk?: boolean }) {
-  return (
-    <>
-      {gk && <circle cx="20" cy="20" r="15" fill="none" stroke={color} strokeWidth="2" strokeDasharray="4 3" />}
-      <circle cx="20" cy="20" r={gk ? 10.5 : 12} fill={color} stroke="#fff" strokeWidth="2.2" />
-    </>
-  );
+  // El portero es un hexágono: se distingue a simple vista de los jugadores de campo.
+  if (gk) return <polygon points="20,6 32.1,13 32.1,27 20,34 7.9,27 7.9,13" fill={color} stroke="#fff" strokeWidth="2.2" strokeLinejoin="round" />;
+  return <circle cx="20" cy="20" r="12" fill={color} stroke="#fff" strokeWidth="2.2" />;
 }
 
 function Arrow({ kind }: { kind: LineKind }) {

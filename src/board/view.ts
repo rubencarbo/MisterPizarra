@@ -9,9 +9,10 @@
 import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, Orientation, PitchSettings, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
 import { isPlaced } from './model';
 import { t } from '../i18n';
-import { fitCamera, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, type Rect, tokenRadius, viewRect, viewUnit, PITCH_L, PITCH_W } from './geometry';
-import { buildScene, type SceneItem } from './scene';
+import { fitCamera, project, screenDeltaToWorld, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, type Rect, type View3D, tokenRadius, viewRect, viewUnit, PITCH_L, PITCH_W } from './geometry';
+import { buildScene, docFor3D, tokenScale3D, type SceneItem } from './scene';
 import { drawScene } from './render-canvas';
+import { drawScene3D, itemHeight3D } from './render-3d';
 import { hitTest, itemsInRect, orientedBounds } from './hit';
 import { frameState, frameTime, playStateAt, timeline, totalDuration, type PlayState } from './animation';
 import { makeBall, makeEquipment, makeFreehand, makeLine, makePlayer, makeText, makeZone } from './factory';
@@ -177,6 +178,8 @@ export class BoardView {
   reserved: () => { x: number; y: number; w: number; h: number }[] = () => [];
   /** Orientación solo de la vista (sin tocar el documento), para quien no edita. */
   viewOrientation: Orientation | null = null;
+  /** Vista en 3D (perspectiva) o null para la vista plana. Solo afecta a cómo se ve. */
+  view3d: View3D | null = null;
   frameIndex = 0;
   zoom = 1;
   pan: Pt = { x: 0, y: 0 };
@@ -255,6 +258,22 @@ export class BoardView {
     this.pan = { x: 0, y: 0 };
     this.invalidate();
     this.emit();
+  }
+
+  /** Activa o desactiva la vista 3D (no cambia el documento). */
+  set3D(on: boolean, yaw = this.view3d?.yaw ?? -45) {
+    this.view3d = on ? { yaw } : null;
+    this.zoom = 1;
+    this.pan = { x: 0, y: 0 };
+    this.invalidate();
+    this.emit();
+  }
+
+  /** En 3D, gira la cámara alrededor del campo (un cuarto de vuelta). */
+  orbit3D(step = -90) {
+    if (!this.view3d) return;
+    const yaw = ((((this.view3d.yaw + step + 180) % 360) + 360) % 360) - 180;
+    this.set3D(true, yaw);
   }
 
   /** Ajustes del campo tal como se ven (con el giro solo de la vista). */
@@ -520,7 +539,7 @@ export class BoardView {
   zoomBy(f: number, focus?: Pt) {
     const nz = Math.max(0.5, Math.min(8, this.zoom * f));
     const c = focus ?? { x: this.width / 2, y: this.height / 2 };
-    this.pan = zoomAround(this.camPitch, this.width, this.height, this.zoom, this.pan, nz, c);
+    this.pan = zoomAround(this.camPitch, this.width, this.height, this.zoom, this.pan, nz, c, this.view3d);
     this.zoom = nz;
     this.invalidate();
     this.emit();
@@ -558,17 +577,49 @@ export class BoardView {
     for (const id of this.selection) {
       const it = this.scene.find((s) => s.id === id);
       if (!it) continue;
-      const b = orientedBounds(it, this.cam.rot);
+      const b = this.itemScreenBox(it);
       if (!b) continue;
-      for (const p of [toScreen(this.cam, { x: b.x, y: b.y }), toScreen(this.cam, { x: b.x + b.w, y: b.y + b.h })]) {
-        x0 = Math.min(x0, p.x);
-        y0 = Math.min(y0, p.y);
-        x1 = Math.max(x1, p.x);
-        y1 = Math.max(y1, p.y);
-      }
+      x0 = Math.min(x0, b.x);
+      y0 = Math.min(y0, b.y);
+      x1 = Math.max(x1, b.x + b.w);
+      y1 = Math.max(y1, b.y + b.h);
     }
     if (!isFinite(x0)) return null;
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  /** Recuadro en pantalla de un elemento (en 3D, con su altura). */
+  private itemScreenBox(it: SceneItem): ScreenRect | null {
+    const b = orientedBounds(it, this.cam.rot);
+    if (!b) return null;
+    const corners = [
+      [b.x, b.y],
+      [b.x + b.w, b.y],
+      [b.x, b.y + b.h],
+      [b.x + b.w, b.y + b.h],
+    ];
+    const zs = this.cam.p3 ? [0, itemHeight3D(it)] : [0];
+    const pts = corners.flatMap(([x, y]) => zs.map((z) => project(this.cam, x, y, z)));
+    const x0 = Math.min(...pts.map((p) => p.x));
+    const y0 = Math.min(...pts.map((p) => p.y));
+    return { x: x0, y: y0, w: Math.max(...pts.map((p) => p.x)) - x0, h: Math.max(...pts.map((p) => p.y)) - y0 };
+  }
+
+  /** En 3D, lo que queda dentro del recuadro dibujado en pantalla. */
+  private itemsInScreenRect(r: Rect): string[] {
+    const inside = (x: number, y: number) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+    const out: string[] = [];
+    for (const it of this.scene) {
+      if (it.type === 'pitch' || it.type === 'fx') continue;
+      if (it.anchor && it.type !== 'zone') {
+        const p = toScreen(this.cam, it.anchor);
+        if (inside(p.x, p.y)) out.push(it.id);
+        continue;
+      }
+      const b = this.itemScreenBox(it);
+      if (b && inside(b.x, b.y) && inside(b.x + b.w, b.y + b.h)) out.push(it.id);
+    }
+    return out;
   }
 
   /** Centro de la parte visible del campo. */
@@ -718,13 +769,13 @@ export class BoardView {
    * esperar al siguiente fotograma: lo necesitan las consultas de posición.
    */
   private ensureScene() {
-    const key = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewOrientation];
+    const key = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewOrientation, this.view3d];
     if (key.length === this.sceneKey.length && key.every((k, i) => k === this.sceneKey[i])) return;
     this.buildScene();
   }
 
   private buildScene() {
-    this.cam = fitCamera(this.camPitch, this.width, this.height, this.zoom, this.pan);
+    this.cam = fitCamera(this.camPitch, this.width, this.height, this.zoom, this.pan, this.view3d);
     const draft = this.draftObject();
     let doc = draft ? { ...this.doc, objects: [...this.doc.objects, draft] } : this.doc;
     // En pantallas pequeñas las fichas no bajan de un tamaño legible y fácil
@@ -732,18 +783,20 @@ export class BoardView {
     const minPx = coarsePointer() ? MIN_TOKEN_PX.coarse : MIN_TOKEN_PX.fine;
     const px = tokenRadius(doc.pitch) * this.cam.s;
     if (px > 0 && px < minPx) doc = { ...doc, pitch: { ...doc.pitch, tokenScale: (doc.pitch.tokenScale || 1) * (minPx / px) } };
+    // En 3D, además, fichas más grandes y flechas más gruesas.
+    if (this.view3d) doc = docFor3D(doc);
     this.scene = buildScene(doc, {
       state: this.state,
       grid: this.editable && this.doc.pitch.grid,
       trails: this.trails,
       ghosts: this.editable && this.ghosts && !this.playing,
     });
-    this.sceneKey = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewOrientation];
+    this.sceneKey = [this.doc, this.frameIndex, this.time, this.playing, this.zoom, this.pan.x, this.pan.y, this.width, this.height, this.editable, this.op, this.viewOrientation, this.view3d];
   }
 
   draw() {
     this.buildScene();
-    drawScene(this.ctx, this.scene, this.cam, this.width, this.height, this.dpr);
+    (this.cam.p3 ? drawScene3D : drawScene)(this.ctx, this.scene, this.cam, this.width, this.height, this.dpr);
     if (this.editable && !this.playing) this.drawOverlay();
   }
 
@@ -756,16 +809,12 @@ export class BoardView {
       const it = this.scene.find((s) => s.id === id);
       const o = getObj(this.doc, id);
       if (!it || !o) continue;
-      const b = orientedBounds(it, this.cam.rot);
+      const b = this.itemScreenBox(it);
       if (!b) continue;
-      const pts = [
-        toScreen(this.cam, { x: b.x, y: b.y }),
-        toScreen(this.cam, { x: b.x + b.w, y: b.y + b.h }),
-      ];
-      const x = Math.min(pts[0].x, pts[1].x) - 4;
-      const y = Math.min(pts[0].y, pts[1].y) - 4;
-      const w = Math.abs(pts[0].x - pts[1].x) + 8;
-      const h = Math.abs(pts[0].y - pts[1].y) + 8;
+      const x = b.x - 4;
+      const y = b.y - 4;
+      const w = b.w + 8;
+      const h = b.h + 8;
       ctx.setLineDash([5, 4]);
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = o.locked ? '#94a3b8' : accent;
@@ -790,13 +839,12 @@ export class BoardView {
       ctx.stroke();
     }
     if (this.op?.k === 'marquee') {
-      const a = toScreen(this.cam, this.op.start);
-      const b = toScreen(this.cam, this.op.cur);
+      const r = normRect(toScreen(this.cam, this.op.start), toScreen(this.cam, this.op.cur));
       ctx.fillStyle = 'rgba(56,189,248,0.12)';
       ctx.strokeStyle = accent;
       ctx.lineWidth = 1;
-      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-      ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
     }
     ctx.restore();
   }
@@ -867,6 +915,13 @@ export class BoardView {
   }
 
   private hitObject(p: Pt, e: PointerEvent, filter?: (it: SceneItem) => boolean): string | null {
+    if (this.cam.p3) {
+      // En 3D las fichas sobresalen del suelo: primero se mira a media altura.
+      const h = this.shownTokenRadius() * 0.25;
+      const up = toWorld(this.cam, toScreen(this.cam, p), h);
+      const tall = hitTest(this.scene, up, this.tol(e), 0, (it) => (it.type === 'player' || it.type === 'ball' || it.type === 'equipment') && (!filter || filter(it)));
+      if (tall) return tall;
+    }
     return hitTest(this.scene, p, this.tol(e), this.cam.rot, filter);
   }
 
@@ -1015,7 +1070,7 @@ export class BoardView {
       const d = dist(a, b);
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const nz = Math.max(0.5, Math.min(8, (op.zoom0 * d) / op.d0));
-      const base = zoomAround(this.camPitch, this.width, this.height, op.zoom0, op.pan0, nz, op.mid0);
+      const base = zoomAround(this.camPitch, this.width, this.height, op.zoom0, op.pan0, nz, op.mid0, this.view3d);
       this.zoom = nz;
       this.pan = { x: base.x + (mid.x - op.mid0.x), y: base.y + (mid.y - op.mid0.y) };
       this.invalidate();
@@ -1046,7 +1101,7 @@ export class BoardView {
       }
       case 'marquee': {
         op.cur = wp;
-        const ids = itemsInRect(this.scene, normRect(op.start, op.cur), this.cam.rot);
+        const ids = this.cam.p3 ? this.itemsInScreenRect(normRect(toScreen(this.cam, op.start), toScreen(this.cam, op.cur))) : itemsInRect(this.scene, normRect(op.start, op.cur), this.cam.rot);
         this.selection = expandGroups(this.doc, [...new Set([...op.baseSel, ...ids])]);
         this.emit();
         break;
@@ -1270,7 +1325,13 @@ export class BoardView {
     const arrows: Record<string, Pt> = { arrowleft: { x: -step, y: 0 }, arrowright: { x: step, y: 0 }, arrowup: { x: 0, y: -step }, arrowdown: { x: 0, y: step } };
     if (arrows[k] && this.selection.length) {
       let d = arrows[k];
-      if (this.cam.rot === -90) d = { x: -d.y, y: d.x };
+      if (this.cam.p3) {
+        // En 3D, la flecha mueve en la dirección que se ve en pantalla.
+        const at = this.scene.find((it) => it.id === this.selection[0])?.anchor;
+        const w = screenDeltaToWorld(this.cam, d.x, d.y, at);
+        const l = Math.hypot(w.x, w.y) || 1;
+        d = { x: (w.x / l) * step, y: (w.y / l) * step };
+      } else if (this.cam.rot === -90) d = { x: -d.y, y: d.x };
       this.nudge(d.x, d.y);
       return true;
     }
@@ -1279,10 +1340,11 @@ export class BoardView {
 
   /** Radio de ficha tal como se ve (en metros), con el mínimo de pantalla aplicado. */
   private shownTokenRadius(): number {
+    const k = this.view3d ? tokenScale3D(this.doc.pitch) : 1;
     const r = tokenRadius(this.doc.pitch);
     const s = this.cam?.s;
-    if (!s) return r;
-    return Math.max(r, (coarsePointer() ? MIN_TOKEN_PX.coarse : MIN_TOKEN_PX.fine) / s);
+    if (!s) return r * k;
+    return Math.max(r, (coarsePointer() ? MIN_TOKEN_PX.coarse : MIN_TOKEN_PX.fine) / s) * k;
   }
 
   /** Radio de ficha actual en píxeles (útil para la interfaz). */
@@ -1292,8 +1354,8 @@ export class BoardView {
 
   /** Renderiza a un lienzo externo (exportación) en un instante dado. */
   renderTo(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, t: number, trails = this.trails) {
-    const cam = fitCamera(this.doc.pitch, w, h);
-    const items = buildScene(this.doc, { state: playStateAt(this.doc.frames, t), trails });
-    drawScene(ctx, items, cam, w, h, 1);
+    const cam = fitCamera(this.doc.pitch, w, h, 1, { x: 0, y: 0 }, this.view3d);
+    const items = buildScene(cam.p3 ? docFor3D(this.doc) : this.doc, { state: playStateAt(this.doc.frames, t), trails });
+    (cam.p3 ? drawScene3D : drawScene)(ctx, items, cam, w, h, 1);
   }
 }

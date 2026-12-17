@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newBoard, makePlayer, makeBall, makeLine } from '../src/board/factory';
-import { fitCamera, toScreen, toWorld, smoothStroke } from '../src/board/geometry';
+import { fitCamera, toScreen, toWorld, smoothStroke, project, viewRect } from '../src/board/geometry';
 import { playStateAt, posAt, posAtFrame, totalDuration, timeline } from '../src/board/animation';
 import { insertFrame, removeFrame, moveFrom, duplicateObjects, deleteObjects, alignObjects, setVisibility } from '../src/board/ops';
 import { buildScene } from '../src/board/scene';
@@ -34,6 +34,42 @@ describe('cámara', () => {
     const { doc } = setup();
     const cam = fitCamera({ ...doc.pitch, orientation: 'vertical' }, 400, 800);
     expect(toScreen(cam, { x: 105, y: 34 }).y).toBeLessThan(toScreen(cam, { x: 0, y: 34 }).y);
+  });
+});
+
+describe('cámara 3D', () => {
+  it('ida y vuelta mundo ↔ pantalla sobre el suelo y a una altura', () => {
+    const { doc } = setup();
+    for (const yaw of [-45, 45, 135, -135]) {
+      const cam = fitCamera(doc.pitch, 390, 520, 1.4, { x: 12, y: -8 }, { yaw });
+      for (const w of [{ x: 12.3, y: 45.6 }, { x: 90, y: 3 }, { x: 52.5, y: 34 }]) {
+        const back = toWorld(cam, toScreen(cam, w));
+        expect(back.x).toBeCloseTo(w.x, 6);
+        expect(back.y).toBeCloseTo(w.y, 6);
+        const up = project(cam, w.x, w.y, 1.5);
+        const back2 = toWorld(cam, up, 1.5);
+        expect(back2.x).toBeCloseTo(w.x, 6);
+        expect(back2.y).toBeCloseTo(w.y, 6);
+      }
+    }
+  });
+
+  it('cabe en la pantalla y lo lejano se ve más pequeño', () => {
+    const { doc } = setup();
+    const cam = fitCamera(doc.pitch, 390, 520, 1, { x: 0, y: 0 }, { yaw: -45 });
+    const r = viewRect(doc.pitch);
+    for (const [x, y] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]) {
+      const p = project(cam, x, y);
+      expect(p.x).toBeGreaterThan(-0.5);
+      expect(p.x).toBeLessThan(390.5);
+      expect(p.y).toBeGreaterThan(-0.5);
+      expect(p.y).toBeLessThan(520.5);
+    }
+    // Con yaw −45° la portería derecha queda al fondo (arriba): más pequeña.
+    const far = project(cam, 105, 34);
+    const near = project(cam, 0, 34);
+    expect(far.y).toBeLessThan(near.y);
+    expect(far.k).toBeLessThan(near.k);
   });
 });
 

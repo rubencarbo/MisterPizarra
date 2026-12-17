@@ -46,6 +46,12 @@ export interface SceneItem {
   upright?: Pt;
   /** Punto de referencia del objeto (posición actual). */
   anchor?: Pt;
+  /** Para el dibujo en 3D: el objeto, su radio de ficha y su color. */
+  obj?: BoardObject;
+  r?: number;
+  color?: string;
+  /** Solo en el campo: sus ajustes (el 3D dibuja su propio césped). */
+  pitch?: PitchSettings;
 }
 
 export interface SceneOptions {
@@ -187,7 +193,7 @@ export function pitchItem(p: PitchSettings, grid: boolean): SceneItem {
       }
     }
   }
-  return { id: 'pitch', type: 'pitch', prims, opacity: 1 };
+  return { id: 'pitch', type: 'pitch', prims, opacity: 1, pitch: p };
 }
 
 // ---------------------------------------------------------------------------
@@ -212,12 +218,21 @@ function haloFor(p: PitchSettings): { fill: string; halo: string } {
   return p.theme === 'light' ? { fill: '#0f172a', halo: 'rgba(255,255,255,0.9)' } : { fill: '#ffffff', halo: 'rgba(0,0,0,0.6)' };
 }
 
+/** Hexágono con un vértice arriba: la forma del portero (se distingue de los jugadores de campo). */
+export function hexPts(x: number, y: number, R: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = ((-90 + i * 60) * Math.PI) / 180;
+    out.push(x + Math.cos(a) * R, y + Math.sin(a) * R);
+  }
+  return out;
+}
+
 function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
   const r = tokenRadius(doc.pitch);
   const color = o.fill || doc.teamColors[o.team] || DEFAULT_TEAM_COLORS[o.team];
   const prims: Prim[] = [];
   const { x, y } = at;
-  if (o.goalkeeper) prims.push({ t: 'circle', x, y, r: r * 1.28, stroke: color, sw: r * 0.12, dash: [r * 0.3, r * 0.2] });
   if (o.facing !== undefined) {
     const a = (o.facing * Math.PI) / 180;
     const tip = { x: x + Math.cos(a) * r * 1.75, y: y + Math.sin(a) * r * 1.75 };
@@ -226,7 +241,11 @@ function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
     prims.push({ t: 'poly', pts: [l.x, l.y, tip.x, tip.y, rr.x, rr.y], closed: true, fill: color });
   }
   let textColor = '#ffffff';
-  if (o.team === 'B') {
+  if (o.goalkeeper) {
+    const light = o.team === 'B';
+    prims.push({ t: 'poly', pts: hexPts(x, y, r * 1.14), closed: true, fill: light ? '#ffffff' : color, stroke: light ? color : '#ffffff', sw: r * (light ? 0.26 : 0.14) });
+    textColor = light ? color : o.team === 'C' ? '#111827' : '#ffffff';
+  } else if (o.team === 'B') {
     prims.push({ t: 'circle', x, y, r: r * 0.92, fill: '#ffffff', stroke: color, sw: r * 0.3 });
     textColor = color;
   } else if (o.team === 'C') {
@@ -490,31 +509,50 @@ function freehandPrims(o: FreehandObj, doc: BoardDoc): Prim[] {
 export function objectItem(o: BoardObject, doc: BoardDoc, st: PlayState): SceneItem | null {
   const opacity = opacityAt(o, doc.frames, st);
   if (opacity <= 0.001) return null;
+  const r = tokenRadius(doc.pitch);
   switch (o.type) {
     case 'player': {
       const at = posAt(o, doc.frames, st);
-      return { id: o.id, type: o.type, prims: playerPrims(o, at, doc), opacity, upright: at, anchor: at };
+      const color = o.fill || doc.teamColors[o.team] || DEFAULT_TEAM_COLORS[o.team];
+      return { id: o.id, type: o.type, prims: playerPrims(o, at, doc), opacity, upright: at, anchor: at, obj: o, r, color };
     }
     case 'ball': {
       const at = posAt(o, doc.frames, st);
-      return { id: o.id, type: o.type, prims: ballPrims(at, doc), opacity, upright: at, anchor: at };
+      return { id: o.id, type: o.type, prims: ballPrims(at, doc), opacity, upright: at, anchor: at, obj: o, r };
     }
     case 'equipment': {
       const at = posAt(o, doc.frames, st);
       const upright = REAL_SIZE_EQUIPMENT.has(o.kind) ? undefined : at;
-      return { id: o.id, type: o.type, prims: equipmentPrims(o, at, doc), opacity, upright, anchor: at };
+      return { id: o.id, type: o.type, prims: equipmentPrims(o, at, doc), opacity, upright, anchor: at, obj: o, r: r * (o.scale ?? 1), color: o.color };
     }
     case 'text': {
       const at = posAt(o, doc.frames, st);
-      return { id: o.id, type: o.type, prims: textPrims(o, at, doc), opacity, upright: at, anchor: at };
+      return { id: o.id, type: o.type, prims: textPrims(o, at, doc), opacity, upright: at, anchor: at, obj: o };
     }
     case 'line':
-      return { id: o.id, type: o.type, prims: linePrims(o, doc, st), opacity };
+      return { id: o.id, type: o.type, prims: linePrims(o, doc, st), opacity, obj: o };
     case 'zone':
-      return { id: o.id, type: o.type, prims: zonePrims(o, doc), opacity, anchor: { x: o.x + o.w / 2, y: o.y + o.h / 2 } };
+      return { id: o.id, type: o.type, prims: zonePrims(o, doc), opacity, anchor: { x: o.x + o.w / 2, y: o.y + o.h / 2 }, obj: o };
     case 'freehand':
-      return { id: o.id, type: o.type, prims: freehandPrims(o, doc), opacity };
+      return { id: o.id, type: o.type, prims: freehandPrims(o, doc), opacity, obj: o };
   }
+}
+
+/** Cuánto crecen las fichas en 3D (menos con el campo entero, que hay más). */
+export function tokenScale3D(p: PitchSettings): number {
+  return p.view === 'full' ? 1.2 : p.view === 'half' || p.view === 'third' ? 1.35 : 1.5;
+}
+
+/**
+ * Ajustes para verlo en 3D: fichas más grandes (como discos sobre el césped)
+ * y flechas algo más gruesas, que en perspectiva se ven más finas.
+ */
+export function docFor3D(doc: BoardDoc): BoardDoc {
+  return {
+    ...doc,
+    pitch: { ...doc.pitch, tokenScale: (doc.pitch.tokenScale || 1) * tokenScale3D(doc.pitch) },
+    objects: doc.objects.map((o) => (o.type === 'line' || o.type === 'freehand' ? { ...o, width: o.width * 1.4 } : o)),
+  };
 }
 
 /** Escena completa: campo + objetos (+ estelas/fantasmas opcionales). */

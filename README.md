@@ -28,6 +28,19 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   con ella (dorsal, color, duplicar, borrar…).
 - **Girar el campo**: el botón de arriba a la izquierda alterna entre campo
   horizontal y vertical.
+- **Vista 3D**: el botón «3D» (debajo del de girar) muestra el campo en
+  perspectiva, en diagonal, con césped a franjas y gradas a lo lejos; las
+  fichas son discos con relieve y sombra, el balón y los conos tienen volumen y
+  las porterías, red. En 3D el botón de girar mueve la cámara alrededor del
+  campo. Se edita, se reproduce y se exporta (imagen y vídeo) igual que en 2D.
+- **Porteros con otra forma**: el portero es un hexágono (en 3D, un prisma
+  hexagonal) para distinguirlo de los jugadores de su equipo.
+- **Avisos fuera del campo**: las explicaciones («toca una ficha de abajo…»,
+  «para moverlo…», la herramienta elegida y su botón «Terminar»/«Cancelar»)
+  salen en una franja entre el campo y la barra de fichas, nunca encima del
+  campo.
+- **Barra de fichas**: jugadores rojo y azul y balón; lápiz, pase,
+  conducción y carrera; portero, cono y portería; y «Más».
 - **Lápiz**: sigue activo después de cada trazo para dibujar varios seguidos
   (por ejemplo, una flecha hecha con varias líneas) hasta pulsar «Terminar»
   o volver a tocar «Lápiz».

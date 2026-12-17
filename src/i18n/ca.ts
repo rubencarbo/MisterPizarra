@@ -951,4 +951,13 @@ export const CA: Record<string, string> = {
   "pulsa «Editar». Toca una ficha de la barra de abajo para añadirla (o arrástrala a su sitio); para moverlas, púlsalas y arrástralas.": "prem «Editar». Toca una fitxa de la barra de sota per afegir-la (o arrossega-la al seu lloc); per moure-les, prem-les i arrossega-les.",
   "Terminar": "Acabar",
   "Dibuja con el dedo: puedes hacer varios trazos": "Dibuixa amb el dit: pots fer diversos traços",
+  "Arrastra las fichas para moverlas; doble clic en una, sus opciones": "Arrossega les fitxes per moure-les; doble clic en una, les seves opcions",
+  "Pulsa y arrastra las fichas para moverlas; dos toques en una, sus opciones": "Prem i arrossega les fitxes per moure-les; dos tocs en una, les seves opcions",
+  "Girar la cámara alrededor del campo": "Girar la càmera al voltant del camp",
+  "Ver en plano (2D)": "Veure en pla (2D)",
+  "Ver en 3D": "Veure en 3D",
+  "Vista 3D:": "Vista 3D:",
+  "el botón «3D» muestra el campo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Se puede editar y reproducir igual.": "el botó «3D» mostra el camp en perspectiva, amb les fitxes en relleu; en 3D, el botó de girar mou la càmera al voltant del camp. Es pot editar i reproduir igual.",
+  "Porteros:": "Porters:",
+  "tienen forma de hexágono para distinguirlos del resto de su equipo.": "tenen forma d'hexàgon per distingir-los de la resta del seu equip.",
 };

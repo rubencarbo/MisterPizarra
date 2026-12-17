@@ -58,6 +58,13 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   material y al final se elige **Estática** (una imagen) o **Con movimiento**
   (momentos que se animan uno tras otro).
 - **Campo**: qué parte se ve, aspecto y tamaño de las fichas.
+- **Exportar imagen o vídeo, en 2D o en 3D**: el botón «Exportar» pregunta
+  primero qué se quiere (una pizarra estática sale como imagen PNG; una con
+  movimiento, como vídeo MP4, o WebM si el navegador no admite MP4, o bien la
+  imagen del momento que se ve) y después si se quiere en 2D (plano) o en 3D
+  (perspectiva), con una vista previa de cada opción. El archivo se genera en
+  el propio dispositivo, se muestra y se descarga o se comparte. En la demo
+  publicada como artefacto de Claude la descarga pide confirmación.
 
 La especificación funcional está en [`docs/especificacion-funcional.md`](docs/especificacion-funcional.md)
 y las decisiones técnicas en [`docs/decisiones-tecnicas.md`](docs/decisiones-tecnicas.md).

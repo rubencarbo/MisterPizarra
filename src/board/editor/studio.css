@@ -1,5 +1,6 @@
 /* Pizarra (ver y editar). Usa las variables de la app o de la demo si existen. */
-.studio {
+.studio,
+.st-dialog-back {
   --st-accent: var(--brand, #166534);
   --st-accent-ink: var(--brand-ink, #ffffff);
   --st-surface: var(--surface, var(--panel, #ffffff));
@@ -8,18 +9,22 @@
   --st-muted: var(--muted, #5d6d63);
   --st-line: var(--line, #dfe6e0);
   --st-danger: var(--danger, #dc2626);
+}
+.studio {
   display: flex;
   flex-direction: column;
   min-height: 0;
   color: var(--st-ink);
   -webkit-tap-highlight-color: transparent;
 }
-.studio button {
+.studio button,
+.st-dialog button {
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
-.studio button:disabled {
+.studio button:disabled,
+.st-dialog button:disabled {
   opacity: 0.35;
   cursor: default;
 }
@@ -614,4 +619,169 @@
 }
 .st-btn.danger {
   color: #dc2626;
+}
+
+/* Exportar: imagen o vídeo, en 2D o en 3D */
+.st-dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(8, 14, 10, 0.55);
+}
+.st-dialog {
+  width: min(480px, 100%);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  background: var(--st-surface);
+  color: var(--st-ink);
+  border-radius: 18px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  padding: 8px 16px 16px;
+}
+@media (max-width: 600px) {
+  .st-dialog-back {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .st-dialog {
+    width: 100%;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+.st-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.st-dialog h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.st-dialog h3 {
+  margin: 14px 0 8px;
+  font-size: 14px;
+  color: var(--st-muted);
+  font-weight: 700;
+}
+.st-choices {
+  display: grid;
+  gap: 8px;
+}
+.st-choices.two {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.st-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 12px;
+  text-align: start;
+  border: 2px solid var(--st-line);
+  border-radius: 14px;
+  background: var(--st-surface);
+}
+.st-choice span {
+  display: grid;
+  gap: 2px;
+}
+.st-choice small {
+  color: var(--st-muted);
+  font-size: 13px;
+}
+.st-choice.on {
+  border-color: var(--st-accent);
+  background: color-mix(in srgb, var(--st-accent) 8%, var(--st-surface));
+}
+.st-choice.st-dim {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px;
+  text-align: center;
+}
+.st-preview {
+  display: block;
+  width: 100%;
+  height: clamp(96px, 22vw, 150px);
+  object-fit: contain;
+}
+.st-dialog-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--st-surface-2);
+}
+.st-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.st-dialog-foot .st-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  gap: 6px;
+}
+.st-dialog-work p {
+  margin: 18px 0 10px;
+}
+.st-dialog-bar {
+  height: 10px;
+  border-radius: 99px;
+  background: var(--st-surface-2);
+  overflow: hidden;
+}
+.st-dialog-bar span {
+  display: block;
+  height: 100%;
+  background: var(--st-accent);
+  transition: width 0.15s;
+}
+.st-dialog-result {
+  margin-top: 8px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #111;
+}
+.st-dialog-result img,
+.st-dialog-result video {
+  display: block;
+  width: 100%;
+  max-height: 46dvh;
+  object-fit: contain;
+}
+.st-dialog-file {
+  margin: 10px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.st-dialog-ok,
+.st-dialog-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.st-dialog-ok {
+  color: var(--st-accent);
+  font-weight: 700;
+}
+.st-dialog-error {
+  color: var(--st-danger);
+}
+@media (hover: hover) {
+  .st-choice:not(.on):hover {
+    border-color: color-mix(in srgb, var(--st-accent) 45%, var(--st-line));
+  }
 }

@@ -188,6 +188,32 @@ button {
 .btn.ghost {
   background: transparent;
 }
+.btn.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--deep);
+  border-color: var(--deep);
+  color: #fff;
+}
+/* En pantallas estrechas, «Exportar» solo con su icono: los botones caben en una fila. */
+@media (max-width: 520px) {
+  .btn.export {
+    min-width: 44px;
+    padding: 0 12px;
+    justify-content: center;
+  }
+  .btn.export .lbl {
+    display: none;
+  }
+}
+/* Diálogo de exportar (fuera de la pizarra): los colores de la demo. */
+.st-dialog-back {
+  --brand: var(--sel);
+  --brand-ink: light-dark(#ffffff, #0d1a12);
+  --surface: var(--bg);
+  --surface-2: var(--panel);
+}
 
 /* Pizarra */
 .demo-studio {

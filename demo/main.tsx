@@ -6,6 +6,8 @@ import type { BoardView } from '../src/board/view';
 import { boardToSVG } from '../src/board/render-svg';
 import { viewSize } from '../src/board/geometry';
 import { BoardStudio } from '../src/board/editor/BoardStudio';
+import { ExportDialog, downloadFile, type SaveFile } from '../src/board/editor/ExportDialog';
+import { Icon } from '../src/ui/Icon';
 import { PREDEFINED } from '../src/domain/predefined';
 import { buildPredefined } from '../src/domain/buildPredefined';
 import { TACTICS } from '../src/domain/tacticTemplates';
@@ -126,6 +128,30 @@ function useBoardHeight(doc: BoardDoc | undefined, editing: boolean): number | u
   return h;
 }
 
+// En Claude, la página no puede descargar archivos por sí misma: lo hace la
+// capacidad «downloads», que pide confirmación al usuario. Fuera de Claude,
+// descarga normal del navegador.
+type Downloads = { save: (r: { filename: string; data: Blob }) => Promise<{ status: string }> };
+const claudeApi = (window as unknown as { claude?: { use?: (name: string) => Promise<unknown> } }).claude;
+let downloads: Downloads | null | undefined;
+if (claudeApi?.use) claudeApi.use('downloads').then((d) => (downloads = (d as Downloads | null) ?? null), () => (downloads = null));
+
+const saveFile: SaveFile = async (blob, filename) => {
+  if (!claudeApi?.use) return downloadFile(blob, filename);
+  if (downloads === undefined) return { ok: false, message: t('Preparando la descarga; vuelve a intentarlo en unos segundos') };
+  if (!downloads) return { ok: false, message: t('En esta vista no se puede descargar el archivo') };
+  try {
+    await downloads.save({ filename, data: blob });
+    return { ok: true };
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === 'declined') return { ok: false, declined: true };
+    if (code === 'rate_limited') return { ok: false, message: t('Espera un momento y vuelve a intentarlo') };
+    if (code === 'host_unavailable') return { ok: false, message: t('Esta app no puede guardar archivos: abre la pizarra en un navegador o en el ordenador') };
+    return { ok: false, message: t('No se ha podido guardar el archivo') };
+  }
+};
+
 function Demo() {
   const lang = useLang();
   const items = useMemo(() => buildItems(), [lang]);
@@ -136,6 +162,7 @@ function Demo() {
   const [query, setQuery] = useState('');
   const [currentKey, setCurrentKey] = useState('salida-433');
   const [editing, setEditing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [, setTick] = useState(0);
 
   const current = items.find((i) => i.key === currentKey) ?? items[0];
@@ -222,6 +249,9 @@ function Demo() {
               </div>
             </div>
             <div className="stage-actions">
+              <button className="btn primary export" onClick={() => setExporting(true)} title={t('Exportar imagen o vídeo')} aria-label={t('Exportar')}>
+                <Icon name="download" size={18} /> <span className="lbl">{t('Exportar')}</span>
+              </button>
               {current.kind !== 'blank' && (
                 <button className="btn" onClick={startBlank}>
                   <span aria-hidden="true">+</span> {t('Pizarra en blanco')}
@@ -249,6 +279,7 @@ function Demo() {
               touchScroll
             />
           </div>
+          {exporting && viewRef.current && <ExportDialog v={viewRef.current} save={saveFile} onClose={() => setExporting(false)} />}
         </section>
 
         <aside className="lib" aria-label={t('Biblioteca')}>
@@ -350,6 +381,9 @@ function Demo() {
               </li>
               <li>
                 <b>{t('Flechas:')}</b> {t('elige Pase, Conducción o Carrera y arrastra sobre el campo desde el jugador. Cada flecha es una acción de su momento: se ve mientras se ejecuta y en el momento siguiente ya no está.')}
+              </li>
+              <li>
+                <b>{t('Exportar:')}</b> {t('pulsa «Exportar». Si la pizarra es estática se crea una imagen; si tiene movimiento, un vídeo (o la imagen del momento que ves). Antes eliges si la quieres en 2D o en 3D, con una vista previa de cada una.')}
               </li>
               <li>
                 <b>{t('Animar:')}</b> {t('elige «Con movimiento», mueve las fichas en cada momento y pulsa reproducir.')}

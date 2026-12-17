@@ -3,17 +3,16 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { BoardDoc } from '../model';
 import type { BoardView } from '../view';
 import { boardToSVG } from '../render-svg';
-import { frameTime } from '../animation';
-import { exportPNG, exportVideo } from '../export';
 import type { Exercise } from '../../domain/types';
 import { useDocument } from '../../data/hooks';
 import { put, remove } from '../../data/repo';
 import { getPref, setPref } from '../../data/prefs';
 import { useTeam } from '../../state/team';
 import { Icon } from '../../ui/Icon';
-import { Empty, Modal, downloadBlob, slugify, useUI } from '../../ui/ui';
+import { Empty, useUI } from '../../ui/ui';
 import { t } from '../../i18n';
 import { BoardStudio } from './BoardStudio';
+import { ExportDialog } from './ExportDialog';
 
 const SAVE_DELAY = 900;
 const draftKey = (id: string) => `draft:board:${id}`;
@@ -181,7 +180,7 @@ function Editor({ initial, remote }: { initial: BoardDoc; remote: BoardDoc }) {
         animation={settings.modules.boardAdvanced}
       />
 
-      {exportOpen && v && <ExportModal v={v} video={settings.modules.boardAdvanced} onClose={() => setExportOpen(false)} />}
+      {exportOpen && v && <ExportDialog v={v} allowVideo={settings.modules.boardAdvanced} share onClose={() => setExportOpen(false)} />}
     </div>
   );
 }
@@ -216,95 +215,5 @@ function MoreMenu({ items }: { items: { label: string; icon: string; run: () => 
         </>
       )}
     </div>
-  );
-}
-
-function ExportModal({ v, video: allowVideo, onClose }: { v: BoardView; video: boolean; onClose: () => void }) {
-  const ui = useUI();
-  const doc = v.doc;
-  const anim = doc.frames.length > 1;
-  const [progress, setProgress] = useState<number | null>(null);
-  const [result, setResult] = useState<{ blob: Blob; name: string } | null>(null);
-  const abort = useRef<AbortController | null>(null);
-  const base = slugify(doc.name);
-
-  useEffect(() => () => abort.current?.abort(), []);
-
-  const png = async () => {
-    const time = v.playing ? v.time : frameTime(doc.frames, v.frameIndex);
-    const blob = await exportPNG(doc, time, v.trails, 1920, v.view3d);
-    setResult({ blob, name: `${base}${anim ? `-${v.frameIndex + 1}` : ''}.png` });
-  };
-
-  const video = async () => {
-    abort.current = new AbortController();
-    setProgress(0);
-    try {
-      const r = await exportVideo(doc, { speed: v.speed, trails: v.trails, view3d: v.view3d, onProgress: setProgress, signal: abort.current.signal });
-      setResult({ blob: r.blob, name: `${base}.${r.ext}` });
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') ui.toast((e as Error).message || t('No se pudo exportar el vídeo'));
-    } finally {
-      setProgress(null);
-    }
-  };
-
-  const file = result ? new File([result.blob], result.name, { type: result.blob.type }) : null;
-  const canShare = !!file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
-
-  return (
-    <Modal open onClose={onClose} title={t('Exportar')}>
-      <div className="stack">
-        {!result && progress === null && (
-          <>
-            <button className="choice" onClick={png}>
-              <strong>
-                <Icon name="image" /> {t('Imagen PNG')}
-              </strong>
-              <span>{anim ? t('Momento {n} tal como se ve ahora', { n: v.frameIndex + 1 }) : t('Alta resolución, lista para compartir o imprimir')}</span>
-            </button>
-            {allowVideo && (
-              <button className="choice" onClick={video} disabled={!anim}>
-                <strong>
-                  <Icon name="film" /> {t('Vídeo de la animación')}
-                </strong>
-                <span>{anim ? t('MP4 (o WebM si el navegador no admite MP4) · velocidad {s}×', { s: v.speed }) : t('Añade momentos para crear una animación')}</span>
-              </button>
-            )}
-          </>
-        )}
-        {progress !== null && (
-          <div className="stack">
-            <p>{t('Generando vídeo… {p} %', { p: Math.round(progress * 100) })}</p>
-            <div className="bar">
-              <span style={{ width: `${progress * 100}%`, background: 'var(--brand)' }} />
-            </div>
-            <button className="btn" onClick={() => abort.current?.abort()}>
-              {t('Cancelar')}
-            </button>
-          </div>
-        )}
-        {result && file && (
-          <div className="stack">
-            <p>
-              <strong>{result.name}</strong> · {(result.blob.size / 1024 / 1024).toFixed(1)} MB
-            </p>
-            <div className="row wrap">
-              <button className="btn primary" onClick={() => downloadBlob(result.blob, result.name)}>
-                <Icon name="download" /> {t('Descargar')}
-              </button>
-              {canShare && (
-                <button className="btn" onClick={() => navigator.share({ files: [file], title: doc.name }).catch(() => undefined)}>
-                  <Icon name="share" /> {t('Compartir')}
-                </button>
-              )}
-              <button className="btn ghost" onClick={() => setResult(null)}>
-                {t('Otra exportación')}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </Modal>
   );
 }

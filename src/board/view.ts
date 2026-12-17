@@ -180,6 +180,8 @@ export class BoardView {
   viewAngle: number | null = null;
   /** Vista en 3D (perspectiva) o null para la vista plana. Solo afecta a cómo se ve. */
   view3d: View3D | null = null;
+  /** Último giro de la cámara 3D (para exportar en 3D desde la vista plana). */
+  lastYaw = -45;
   frameIndex = 0;
   zoom = 1;
   pan: Pt = { x: 0, y: 0 };
@@ -261,9 +263,10 @@ export class BoardView {
   }
 
   /** Activa o desactiva la vista 3D (no cambia el documento). Solo para ver: al editar, siempre en plano. */
-  set3D(on: boolean, yaw = this.view3d?.yaw ?? -45) {
+  set3D(on: boolean, yaw = this.view3d?.yaw ?? this.lastYaw) {
     if (on && this.editable) return;
     this.view3d = on ? { yaw } : null;
+    if (on) this.lastYaw = yaw;
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
     this.invalidate();

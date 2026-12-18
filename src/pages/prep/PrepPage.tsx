@@ -195,7 +195,7 @@ function ExercisesTab() {
         <Empty icon="list" title={t('La biblioteca está vacía')}>
           {can('editExercises') && (
             <button className="btn" onClick={seed}>
-              <Icon name="download" /> {t('Añadir los 66 ejercicios iniciales')}</button>
+              <Icon name="download" /> {t('Añadir los ejercicios de ejemplo')}</button>
           )}
         </Empty>
       )}

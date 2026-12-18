@@ -1,6 +1,9 @@
 /**
- * Plantillas tácticas de ejemplo (contenido original). Son pizarras
- * completamente editables que sirven de punto de partida.
+ * Plantillas tácticas de ejemplo: tres situaciones de juego clásicas (salida
+ * de balón, ataque por banda y basculación defensiva), animadas paso a paso.
+ * Son pizarras completamente editables que sirven de punto de partida.
+ *
+ * El equipo rojo (A) es el propio y ataca hacia la derecha; el azul (B), el rival.
  */
 import type { BoardDoc } from '../board/model';
 import { DiagramBuilder } from './diagramBuilder';
@@ -16,111 +19,116 @@ export interface TacticTemplate {
 function tactic(teamId: string, name: string, view: 'full' | 'half' = 'full'): DiagramBuilder {
   const b = new DiagramBuilder(teamId, name, view);
   b.doc = { ...b.doc, kind: 'tactic' };
-  // En estas plantillas cada flecha se escribe tras el movimiento que dibuja.
-  b.arrowsAfterMove = true;
   return b;
 }
 
 export const TACTICS: TacticTemplate[] = [
   {
-    key: 'salida-433',
-    name: 'Salida de balón en 1-4-3-3',
-    summary: 'El equipo construye desde el portero, atrae la presión por un lado y encuentra al interior entre líneas para lanzar al extremo.',
+    key: 'salida-de-tres',
+    name: 'Salida de balón con tres',
+    summary:
+      'Ante una presión con dos delanteros, el pivote baja entre los centrales para salir con tres. El central libre lleva el balón al lateral; cuando el medio rival salta a por él, el interior recibe a su espalda y lanza al extremo.',
     points: [
-      'Centrales abiertos a la altura del área; el pivote se ofrece a la espalda del primer presionador.',
-      'El lateral recibe alto y perfilado: obliga al rival a elegir entre él y el interior.',
-      'El interior recibe entre líneas orientado hacia delante y busca la ruptura del extremo.',
+      'El pivote se incrusta entre los centrales: tres contra los dos delanteros rivales, siempre hay un central libre.',
+      'Laterales altos y abiertos: estiran al rival y dan un pase seguro por fuera.',
+      'Cuando el medio rival salta a por el lateral, el interior aparece a su espalda y el extremo ataca el espacio.',
     ],
     build: (teamId) => {
-      const b = tactic(teamId, 'Salida de balón en 1-4-3-3');
-      b.gk('gk', 'A', 4, 34).p('ci', 'A', 15, 22, '4').p('cd', 'A', 15, 46, '5').p('li', 'A', 26, 6, '3').p('ld', 'A', 26, 62, '2');
-      b.p('pv', 'A', 26, 34, '6').p('ii', 'A', 40, 24, '8').p('id', 'A', 40, 44, '10').p('ei', 'A', 56, 6, '11').p('ed', 'A', 56, 62, '7').p('dc', 'A', 60, 34, '9');
-      b.p('r9', 'B', 30, 30, '9').p('r10', 'B', 32, 42, '10').p('r7', 'B', 42, 60, '7').p('r11', 'B', 42, 8, '11').p('r8', 'B', 46, 38, '8').p('r6', 'B', 48, 28, '6');
-      b.p('r2', 'B', 66, 58, '2').p('r4', 'B', 70, 42, '4').p('r5', 'B', 70, 26, '5').p('r3', 'B', 66, 10, '3');
-      b.ball('ball', 5.6, 34.6);
-      b.next(1.1, 0.5).mv('ball', 14, 45.5).line('pass', [6, 35], 'cd').mv('r10', 21, 43).mv('pv', 24, 37);
-      b.next(1.1, 0.5).mv('cd', 18, 46).mv('ball', 27, 60.5).mv('ld', 30, 60).line('pass', 'cd', 'ld').mv('r10', 26, 50).mv('r7', 36, 60).mv('id', 37, 50);
-      b.next(1, 0.4).mv('ball', 37.5, 49.5).line('pass', 'ld', 'id').mv('ed', 62, 58).mv('r8', 42, 44);
-      b.next(1.3, 0.8).mv('ball', 74, 60).mv('ed', 74, 61).mv('id', 46, 48).line('pass', 'id', [74, 60]).line('run', [62, 58.5], [74, 61], [69, 64]).mv('r2', 70, 56);
+      const b = tactic(teamId, 'Salida de balón con tres');
+      b.gk('gk', 'A', 4, 34);
+      b.p('a4', 'A', 14, 24, '4').p('a5', 'A', 14, 44, '5').p('a3', 'A', 24, 8, '3').p('a2', 'A', 24, 60, '2');
+      b.p('a6', 'A', 25, 34, '6').p('a8', 'A', 37, 22, '8').p('a10', 'A', 37, 47, '10');
+      b.p('a11', 'A', 52, 6, '11').p('a7', 'A', 52, 62, '7').p('a9', 'A', 58, 34, '9');
+      b.p('b9', 'B', 28, 27.5, '9').p('b10', 'B', 28, 41.5, '10');
+      b.p('b11', 'B', 41, 12, '11').p('b8', 'B', 43, 28, '8').p('b6', 'B', 42, 41, '6').p('b7', 'B', 41, 56, '7');
+      b.p('b2', 'B', 64, 13, '2').p('b4', 'B', 66, 27, '4').p('b5', 'B', 66, 41, '5').p('b3', 'B', 64, 53, '3');
+      b.gk('bgk', 'B', 101, 34);
+      b.ball('ball', 6, 34.8);
+      // 1. El pivote baja entre los centrales, que se abren; los laterales suben.
+      b.next(1.4, 0.5).mv('a6', 11, 34).mv('a4', 15, 15).mv('a5', 15, 53).mv('a3', 33, 5).mv('a2', 33, 63).mv('b9', 20, 23).mv('b10', 20, 36);
+      b.line('run', [25, 34], [11, 34]).line('run', [14, 24], [15, 15]).line('run', [14, 44], [15, 53]).line('run', [24, 8], [33, 5]).line('run', [24, 60], [33, 63]);
+      // 2. Tres contra dos: el central de la derecha queda libre y recibe del portero.
+      b.next(1.1, 0.3).mv('ball', 16.6, 52.2).line('pass', 'gk', 'a5');
+      // 3. El delantero sale a presionarlo; pase al lateral. El medio rival salta a por el lateral
+      //    y el interior se mueve al hueco que deja a su espalda.
+      b.next(1.1, 0.3).mv('ball', 33.8, 61.7).mv('b10', 19.5, 46.5).mv('b7', 39.5, 61).mv('a10', 43, 51);
+      b.line('pass', 'a5', 'a2').line('press', [20, 36], [19.5, 46.5]).line('press', [41, 56], [39.5, 61]).line('run', [37, 47], [43, 51]);
+      // 4. El interior recibe a la espalda del medio que ha saltado.
+      b.next(0.9, 0.3).mv('ball', 44.4, 50.6).mv('b6', 45, 44.5).line('pass', 'a2', 'a10');
+      // 5. Se gira y lanza al extremo, que ataca el espacio a la espalda del lateral rival.
+      b.next(1.4, 0.8).mv('ball', 74.5, 61.2).mv('a7', 73.5, 62).mv('b3', 68, 56).mv('b5', 69, 47);
+      b.line('pass', [44.4, 50.6], [74.5, 61.2]).line('run', [52, 62], [73.5, 62]);
       return b.doc;
     },
   },
   {
-    key: 'presion-tras-perdida',
-    name: 'Presión tras pérdida',
-    summary: 'Al perder el balón en campo rival, los tres jugadores más cercanos presionan de inmediato para recuperar o forzar un pase largo.',
+    key: 'desdoblamiento-centro',
+    name: 'Ataque por banda: desdoblamiento y centro',
+    summary:
+      'El extremo recibe abierto y conduce hacia dentro para arrastrar a su marcador. El lateral desdobla por fuera, recibe a la espalda y centra con tres compañeros atacando el área.',
     points: [
-      'Reacción en menos de tres segundos: el más cercano presiona al poseedor.',
-      'Los compañeros cierran las líneas de pase cortas hacia dentro.',
-      'Si no se recupera en 5-6 segundos, repliegue ordenado.',
+      'El extremo conduce hacia dentro: fija al lateral rival y libera la banda.',
+      'El lateral desdobla por fuera a toda velocidad y recibe el pase por delante, sin frenar.',
+      'Tres llegadas al área: primer palo, segundo palo y punto de penalti.',
     ],
     build: (teamId) => {
-      const b = tactic(teamId, 'Presión tras pérdida', 'half');
-      b.p('a8', 'A', 74, 30, '8').p('a10', 'A', 78, 42, '10').p('a9', 'A', 86, 34, '9').p('a7', 'A', 84, 56, '7').p('a11', 'A', 82, 12, '11').p('a6', 'A', 64, 34, '6');
-      b.p('b6', 'B', 80, 36, '6').p('b8', 'B', 86, 46, '8').p('b4', 'B', 92, 28, '4').p('b5', 'B', 92, 42, '5').p('b2', 'B', 90, 58, '2').p('b3', 'B', 90, 12, '3');
-      b.ball('ball', 81, 36.8);
-      b.text(70, 4, 'Pérdida');
-      b.next(0.9, 0.4).mv('a10', 82.5, 38.5).mv('a8', 79, 31).mv('a9', 84.5, 40).mv('a6', 70, 36).line('press', 'a10', 'b6').line('defensive', 'a8', [80, 31.5]).line('defensive', 'a9', [85, 42.5]);
-      b.next(0.9, 0.6).mv('b6', 79, 39).mv('ball', 80.4, 39.4).mv('a10', 80.6, 40.4).mv('a8', 78.5, 36.5).mv('a9', 82.5, 42);
-      b.next(0.8, 0.8).mv('ball', 76, 42).mv('a10', 76.5, 41.5).text(76, 50, '¡Recuperación!');
+      const b = tactic(teamId, 'Ataque por banda: desdoblamiento y centro', 'half');
+      b.p('a6', 'A', 62, 34, '6').p('a8', 'A', 70, 42, '8').p('a10', 'A', 78, 28, '10');
+      b.p('a2', 'A', 66, 62, '2').p('a7', 'A', 79, 62, '7').p('a9', 'A', 87, 34, '9').p('a11', 'A', 85, 12, '11');
+      b.p('b6', 'B', 76, 35, '6').p('b8', 'B', 77, 47, '8');
+      b.p('b3', 'B', 86, 57, '3').p('b4', 'B', 90, 42, '4').p('b5', 'B', 90, 29, '5').p('b2', 'B', 89, 17, '2');
+      b.gk('bgk', 'B', 104, 34);
+      b.ball('ball', 71.8, 42.6);
+      // 1. Pase al extremo, abierto en la banda; su lateral sale a por él.
+      b.next(1.1, 0.3).mv('ball', 78.4, 60.6).mv('b3', 84.5, 58.5).line('pass', 'a8', 'a7');
+      // 2. El extremo conduce hacia dentro y el lateral rival lo sigue por dentro; el nuestro desdobla por fuera.
+      b.next(1.3, 0.2).mv('a7', 82, 56.5).mv('ball', 83.3, 55.8).mv('b3', 87, 53.5).mv('b8', 79, 50).mv('a2', 86, 64.5);
+      b.line('dribble', [79, 62], [82, 56.5]).line('run', [66, 62], [86, 64.5], [77, 66.5]);
+      // 3. Pase al espacio, por fuera del lateral rival, para el nuestro, que llega lanzado.
+      b.next(1, 0.2).mv('ball', 94, 63.5).mv('a2', 93, 64.5).mv('b3', 90, 57);
+      b.line('pass', [83.3, 55.8], [94, 63.5]).line('run', [86, 64.5], [93, 64.5]);
+      // 4. Centro raso al primer palo con tres llegadas al área.
+      b.next(1.1, 0.2).mv('ball', 98.5, 38.3).mv('a9', 97.8, 37.4).mv('a11', 98, 27.5).mv('a10', 90.5, 35.5).mv('b4', 96, 42).mv('b5', 95, 32).mv('bgk', 103.6, 36.5);
+      b.line('pass', [94.3, 63.2], [98.5, 38.3]).line('run', [87, 34], [97.8, 37.4]).line('run', [85, 12], [98, 27.5]).line('run', [78, 28], [90.5, 35.5]);
+      // 5. Remate de primeras al palo contrario.
+      b.next(0.6, 1).mv('ball', 105.5, 31.8).mv('bgk', 104, 35.2).line('shot', [98.5, 37.8], [105.2, 31.8]);
       return b.doc;
     },
   },
   {
-    key: 'contraataque-3c2',
-    name: 'Contraataque 3 contra 2',
-    summary: 'Tras recuperar en campo propio, pase vertical inmediato y ataque en superioridad ocupando tres carriles.',
+    key: 'basculacion-442',
+    name: 'Basculación defensiva en 1-4-4-2',
+    summary:
+      'Con el balón en una banda, todo el bloque se desplaza hacia ese lado y deja libre el lado contrario. Cuando el rival cambia el juego, el bloque se mueve mientras viaja el balón para llegar a tiempo.',
     points: [
-      'Primer pase hacia delante si el receptor está libre.',
-      'Tres carriles ocupados: el poseedor por dentro, dos acompañantes por fuera.',
-      'El poseedor fija a un defensor y juega con el compañero libre.',
+      'El bloque se mueve junto: distancias cortas entre jugadores y entre líneas (8-10 m).',
+      'Presiona el más cercano al balón; los demás cierran por dentro y el lado contrario queda libre.',
+      'Si el rival cambia de banda, se bascula a la vez que viaja el balón, no después.',
     ],
     build: (teamId) => {
-      const b = tactic(teamId, 'Contraataque 3 contra 2');
-      b.p('a6', 'A', 30, 36, '6').p('a10', 'A', 44, 34, '10').p('a7', 'A', 42, 58, '7').p('a11', 'A', 40, 12, '11');
-      b.p('b9', 'B', 32, 34, '9').p('b4', 'B', 76, 28, '4').p('b5', 'B', 76, 42, '5').p('b8', 'B', 48, 40, '8');
-      b.gk('bgk', 'B', 101, 34).ball('ball', 31, 37);
-      b.next(1, 0.3).mv('ball', 43, 35).line('pass', 'a6', 'a10').mv('a7', 52, 56).mv('a11', 52, 14);
-      b.next(1.6, 0.3).mv('a10', 66, 34).mv('ball', 67, 34.6).mv('a7', 72, 52).mv('a11', 72, 16).mv('b8', 56, 40).line('dribble', [44, 34], [66, 34]).line('run', [52, 56], [72, 52]).line('run', [52, 14], [72, 16]);
-      b.next(1, 0.3).mv('b4', 72, 30).mv('b5', 76, 44).mv('ball', 79, 17).line('pass', 'a10', [79, 17]).mv('a11', 79, 18);
-      b.next(0.9, 0.8).mv('ball', 104, 36).line('shot', [79.5, 17.5], [104, 36]).mv('bgk', 102, 31);
-      return b.doc;
-    },
-  },
-  {
-    key: 'basculacion-linea4',
-    name: 'Basculación de la línea de cuatro',
-    summary: 'La línea defensiva se desplaza junta hacia el lado del balón y cierra por dentro el lado contrario.',
-    points: ['Distancias cortas entre defensores (8-10 m).', 'El lateral del lado débil cierra hacia el central.', 'Cuando el balón cambia de lado, la línea se mueve a la vez.'],
-    build: (teamId) => {
-      const b = tactic(teamId, 'Basculación de la línea de cuatro', 'half');
-      b.gk('gk', 'B', 102, 34);
-      b.p('d3', 'B', 90, 14, '3').p('d4', 'B', 92, 28, '4').p('d5', 'B', 92, 40, '5').p('d2', 'B', 90, 54, '2');
-      b.p('m1', 'B', 80, 22, '8').p('m2', 'B', 80, 46, '6');
-      b.p('a1', 'A', 72, 8, '11').p('a2', 'A', 68, 34, '10').p('a3', 'A', 72, 60, '7').p('a9', 'A', 84, 34, '9');
-      b.ball('ball', 69.3, 34.5);
-      b.next(1.2, 0.5).mv('ball', 72, 9).line('pass', [69, 34], 'a1').mv('d3', 85, 10).mv('d4', 89, 20).mv('d5', 91, 31).mv('d2', 90, 42).mv('m1', 78, 14).mv('m2', 80, 30);
-      b.next(1.5, 0.5).mv('ball', 72, 59.5).line('pass', [72, 9.5], 'a3', [62, 34]).mv('d3', 90, 26).mv('d4', 91, 37).mv('d5', 89, 47).mv('d2', 85, 57).mv('m1', 80, 38).mv('m2', 78, 52);
-      return b.doc;
-    },
-  },
-  {
-    key: 'sistema-442-vs-433',
-    name: 'Sistema 1-4-4-2 frente a 1-4-3-3',
-    summary: 'Disposición inicial de ambos equipos para analizar emparejamientos y superioridades por zonas.',
-    points: [
-      'En el centro, el 1-4-3-3 tiene superioridad (3 contra 2).',
-      'En bandas, el 1-4-4-2 puede doblar con lateral y extremo.',
-      'Los dos delanteros del 1-4-4-2 emparejan con los centrales rivales.',
-    ],
-    build: (teamId) => {
-      const b = tactic(teamId, 'Sistema 1-4-4-2 frente a 1-4-3-3');
-      b.gk('ag', 'A', 4, 34);
-      [[18, 26, '4'], [18, 42, '5'], [22, 10, '3'], [22, 58, '2'], [36, 14, '11'], [36, 28, '8'], [36, 40, '6'], [36, 54, '7'], [48, 28, '9'], [48, 40, '10']].forEach(([x, y, l], i) => b.p('a' + i, 'A', x as number, y as number, l as string));
-      b.gk('bg', 'B', 101, 34);
-      [[87, 26, '4'], [87, 42, '5'], [83, 10, '3'], [83, 58, '2'], [74, 34, '6'], [66, 24, '8'], [66, 44, '10'], [58, 12, '11'], [58, 56, '7'], [56, 34, '9']].forEach(([x, y, l], i) => b.p('b' + i, 'B', x as number, y as number, l as string));
-      b.zone(60, 20, 18, 28, '#facc15', 'Superioridad 3c2');
-      b.ball('ball', 52.5, 34);
+      const b = tactic(teamId, 'Basculación defensiva en 1-4-4-2');
+      b.gk('gk', 'A', 4, 34);
+      b.p('a3', 'A', 25, 13, '3').p('a4', 'A', 23, 28, '4').p('a5', 'A', 23, 40, '5').p('a2', 'A', 25, 55, '2');
+      b.p('a11', 'A', 38, 13, '11').p('a8', 'A', 36, 28, '8').p('a6', 'A', 36, 40, '6').p('a7', 'A', 38, 55, '7');
+      b.p('a9', 'A', 51, 29, '9').p('a10', 'A', 51, 40, '10');
+      b.p('b5', 'B', 70, 24, '5').p('b4', 'B', 70, 44, '4').p('b2', 'B', 56, 7, '2').p('b3', 'B', 56, 61, '3');
+      b.p('b6', 'B', 60, 34, '6').p('b8', 'B', 46, 21, '8').p('b10', 'B', 46, 47, '10').p('b9', 'B', 30, 34, '9');
+      b.gk('bgk', 'B', 101, 34);
+      b.ball('ball', 68.4, 24.6);
+      // 1. El balón va a la banda de arriba: el bloque bascula hacia ese lado y el extremo presiona.
+      b.next(1.4, 0.6).mv('ball', 54.6, 7.6).mv('a11', 49, 9).mv('a9', 57, 21).mv('a10', 52, 31).mv('a8', 40, 19).mv('a6', 36, 31).mv('a7', 37, 43);
+      b.mv('a3', 28, 10).mv('a4', 24, 22).mv('a5', 23, 33).mv('a2', 24, 44).mv('b9', 29, 30);
+      b.line('pass', 'b5', 'b2').line('press', [38, 13], [49, 9]);
+      // 2. Sin salida por esa banda, el lateral rival juega atrás; el delantero aprieta al central.
+      b.next(1.2, 0.3).mv('ball', 68.6, 23.2).mv('a9', 64, 28.5).mv('a10', 53, 32).line('pass', 'b2', 'b5').line('press', [57, 21], [64, 28.5]);
+      // 3. Cambio de juego: el otro delantero sale a por el central y, mientras viaja el balón, el bloque vuelve al centro.
+      b.next(1.3, 0.3).mv('ball', 68.4, 43.4).mv('a10', 64, 40.5).mv('a9', 54, 30).mv('a11', 40, 18).mv('a8', 37, 27).mv('a6', 36, 38).mv('a7', 39, 49);
+      b.mv('a3', 26, 18).mv('a4', 24, 29).mv('a5', 23, 39).mv('a2', 25, 50).mv('b9', 30, 36);
+      b.line('pass', 'b5', 'b4').line('press', [53, 32], [64, 40.5]);
+      // 4. El balón llega a la otra banda: el bloque ya está allí y presiona el extremo de ese lado.
+      b.next(1.4, 0.8).mv('ball', 54.6, 60.4).mv('a7', 49, 57.5).mv('a6', 39, 47).mv('a8', 37, 37).mv('a11', 38, 26).mv('a10', 63, 51).mv('a9', 54, 38);
+      b.mv('a2', 28, 58).mv('a5', 24, 47).mv('a4', 23, 37).mv('a3', 25, 26).mv('b9', 29, 39);
+      b.line('pass', 'b4', 'b3').line('press', [39, 49], [49, 57.5]);
       return b.doc;
     },
   },

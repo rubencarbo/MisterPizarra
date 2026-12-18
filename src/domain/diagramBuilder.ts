@@ -16,10 +16,10 @@ export class DiagramBuilder {
   private frame = 0;
   /**
    * Cómo se leen las flechas de acción escritas tras `next()`: por defecto son
-   * la acción que sale de ese momento; con `true`, la que acaba de llevar a él
-   * (y entonces se ven en el momento anterior, mientras se ejecuta).
+   * la acción que acaba de llevar a ese momento (y se ven en el momento
+   * anterior, mientras se ejecuta); con `false`, la que sale de él.
    */
-  arrowsAfterMove = false;
+  arrowsAfterMove = true;
 
   constructor(teamId: string, name: string, view: PitchViewKind = 'free', free: { w: number; h: number } = { w: 30, h: 20 }) {
     this.doc = newBoard(teamId, 'exercise', tr(name));

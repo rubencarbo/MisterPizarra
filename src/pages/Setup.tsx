@@ -188,7 +188,7 @@ export function Setup({ existingTeam, onCancel, onDone }: { existingTeam?: Team;
               checked={seed}
               onChange={setSeed}
               label={t('Añadir la biblioteca inicial de ejercicios')}
-              hint={t('66 ejercicios habituales con diagrama editable (calentamiento, rondos, finalización, defensa, estrategia…). Puedes editarlos o borrarlos.')}
+              hint={t('3 ejercicios de ejemplo con diagrama animado (rondo, pared y finalización, 2 contra 1). Puedes editarlos o borrarlos.')}
             />
             <p className="muted small">
               {cloud

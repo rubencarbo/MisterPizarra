@@ -273,17 +273,18 @@ export class BoardView {
     this.emit();
   }
 
-  /** En 3D, gira la cámara alrededor del campo (por defecto, 45°). */
-  orbit3D(step = -45) {
+  /** En 3D, gira la cámara alrededor del campo (por defecto, 90°). */
+  orbit3D(step = -90) {
     if (!this.view3d) return;
     this.set3D(true, normAngle(this.view3d.yaw + step));
   }
 
   /**
-   * Gira el campo `step` grados (de 45 en 45). En 3D da la vuelta la cámara;
-   * en plano, con `persist` se guarda en la pizarra y si no, solo gira la vista.
+   * Gira el campo `step` grados (el botón lo hace de 90 en 90; el motor admite
+   * cualquier ángulo). En 3D da la vuelta la cámara; en plano, con `persist` se
+   * guarda en la pizarra y si no, solo gira la vista.
    */
-  rotateBy(step = -45, persist = this.editable) {
+  rotateBy(step = -90, persist = this.editable) {
     if (this.view3d) return this.orbit3D(step);
     const a = normAngle(this.angle + step);
     if (persist) {

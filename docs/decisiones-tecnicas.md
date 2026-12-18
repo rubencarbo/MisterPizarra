@@ -44,7 +44,7 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
 ## Pizarra: motor propio en vez de Konva/Fabric
 
 - Modelo en **metros** sobre un campo de 105 × 68. Es independiente de la
-  pantalla, del giro (de 45° en 45°: horizontal, en diagonal, vertical…) y de
+  pantalla, del giro (el motor admite cualquier ángulo; el botón gira de 90° en 90°) y de
   la vista (campo completo, medio campo, área…). La cámara gira el campo y las
   fichas y textos se contrarrotan para quedar siempre de pie.
 - Tubería **modelo → primitivas de escena → renderizador**. Hay dos
@@ -88,7 +88,7 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
   (`tn()` para singular/plural, `msg()` para constantes que se traducen al
   usarlas). El catalán está en `src/i18n/ca.ts`, con el texto castellano como
   clave; si faltara una traducción se vería el castellano.
-- El contenido largo de la biblioteca inicial (66 ejercicios y 5 tácticas) va
+- El contenido largo de la biblioteca inicial (3 ejercicios y 3 tácticas) va
   aparte, por clave de ejercicio, en `src/i18n/ca-content.ts`.
 - La app vuelve a cargarse al cambiar de idioma, así que las constantes de
   módulo y los formatos de fecha (date-fns con locale `ca`, con «d’abril»)
@@ -99,3 +99,18 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
   y funciones por defecto se muestran en el idioma activo (`tData`).
 - `tests/i18n.test.ts` extrae todos los textos marcados del código y falla si
   alguno no tiene traducción o si una traducción pierde una variable `{…}`.
+
+## Biblioteca inicial: pocos ejemplos, bien hechos
+
+- La primera biblioteca tenía 66 ejercicios y 5 tácticas; muchos diagramas no
+  reflejaban bien la acción. Se sustituyó por seis ejemplos clásicos de los que
+  se usan en cualquier escuela de fútbol, con el desarrollo animado paso a paso
+  (cada momento es una acción: un pase, una conducción, un desmarque, un tiro).
+- Reglas al dibujarlos: el balón cambia en todos los momentos; ningún pase
+  atraviesa a un rival; las fichas no se tapan (en campo completo, unos 7 m
+  entre jugadores cercanos); cada flecha se escribe con el movimiento que
+  dibuja y se ve en el momento anterior, mientras se ejecuta. Una prueba
+  comprueba que el balón cambia en todos los momentos y que cada flecha vive
+  en uno solo; el resto se revisó momento a momento sobre las imágenes.
+- Los equipos ya creados conservan sus copias de los ejercicios antiguos (son
+  datos del usuario); se pueden borrar desde la biblioteca.

@@ -223,6 +223,9 @@ export function BoardStudio({
         )}
       </div>
 
+      {/* Momentos justo debajo del campo (al editar, encima de la barra de fichas). */}
+      {v && <Timeline v={v} editing={editing} animation={animation} say={say} />}
+
       {editing && v && (
         // Avisos fuera del campo: no tapan nada al colocar las fichas.
         <div className={'st-hint' + (armed && armed !== 'pan' ? ' armed' : '')} role="status" aria-live="polite">
@@ -261,7 +264,6 @@ export function BoardStudio({
         </div>
       )}
 
-      {v && <Timeline v={v} editing={editing} animation={animation} say={say} />}
     </div>
   );
 }
@@ -719,13 +721,15 @@ function PitchSheet({ v, onClose }: { v: BoardView; onClose: () => void }) {
   );
 }
 
-/** Gira el campo de 45° en 45°. Quien puede editar lo guarda en la pizarra. */
+/** Gira el campo de 90° en 90°. Quien puede editar lo guarda en la pizarra. */
 function RotateButton({ v, canEdit }: { v: BoardView; canEdit: boolean }) {
-  const label = v.view3d ? t('Girar la cámara 45° alrededor del campo') : t('Girar el campo 45°');
+  const label = v.view3d ? t('Girar la cámara 90° alrededor del campo') : t('Girar el campo 90°');
   const rotate = () => {
     v.openMenu(false);
-    // En 3D la cámara da la vuelta al campo (solo cambia cómo se ve).
-    v.rotateBy(-45, canEdit);
+    // En 3D la cámara da la vuelta al campo (solo cambia cómo se ve). En plano,
+    // un giro guardado en diagonal (de versiones anteriores) se endereza primero.
+    const a = v.angle;
+    v.rotateBy(v.view3d || a % 90 === 0 ? -90 : (Math.ceil(a / 90) - 1) * 90 - a, canEdit);
     if (v.view3d) prefer3D = v.view3d.yaw;
   };
   return (
@@ -800,6 +804,17 @@ function Timeline({ v, editing, animation, say }: { v: BoardView; editing: boole
     if (!editing || !anim) setConfirmStatic(false);
   }, [editing, anim]);
 
+  // El momento actual siempre a la vista en la fila de momentos (si no caben todos).
+  const framesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = framesRef.current;
+    const on = box?.querySelector<HTMLElement>('.st-frame.on');
+    if (!box || !on) return;
+    const l = on.offsetLeft - box.offsetLeft;
+    if (l < box.scrollLeft) box.scrollLeft = l - 4;
+    else if (l + on.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = l + on.offsetWidth - box.clientWidth + 4;
+  }, [v.frameIndex, doc.frames.length]);
+
   // Al ver, siempre hay barra: lleva el cambio de vista 2D/3D (fuera del campo).
   if (editing && !animation && !anim) return null;
 
@@ -812,19 +827,27 @@ function Timeline({ v, editing, animation, say }: { v: BoardView; editing: boole
     say(t('Momento {n}: mueve las fichas a su nueva posición', { n: 2 }));
   };
 
+  const playBtn = (
+    <button className="st-play" onClick={() => v.toggle()} aria-label={v.playing ? t('Pausar') : t('Reproducir')} title={v.playing ? t('Pausar') : t('Reproducir')}>
+      <Icon name={v.playing ? 'pause' : 'play'} size={22} />
+    </button>
+  );
+
+  // Al editar todo va en dos filas compactas, justo debajo del campo: el tipo
+  // de pizarra y, si tiene movimiento, los momentos (con su botón de reproducir).
   return (
-    <div className="st-timeline">
+    <div className={'st-timeline' + (editing ? ' edit' : '')}>
       {editing && animation && (
         <div className="st-row st-kind">
-          <div className="st-chips" role="radiogroup" aria-label={t('Tipo de pizarra')}>
+          <div className="st-kind-seg" role="radiogroup" aria-label={t('Tipo de pizarra')}>
             <button role="radio" aria-checked={!anim} className={!anim ? 'on' : ''} onClick={() => anim && setConfirmStatic(true)}>
-              {t('Estática')}
+              <Icon name="image" size={16} /> {t('Estática')}
             </button>
             <button role="radio" aria-checked={anim} className={anim ? 'on' : ''} onClick={animate}>
               <Icon name="play" size={14} /> {t('Con movimiento')}
             </button>
           </div>
-          <span className="st-muted st-kind-hint">{anim ? t('Las fichas se mueven de un momento al siguiente') : t('Una sola imagen, sin animación')}</span>
+          <span className="st-muted st-kind-hint">{anim ? t('Elige un momento y mueve las fichas') : t('Una sola imagen, sin animación')}</span>
         </div>
       )}
       {confirmStatic && (
@@ -845,14 +868,12 @@ function Timeline({ v, editing, animation, say }: { v: BoardView; editing: boole
           </button>
         </div>
       )}
-      {anim && (
+      {anim && !editing && (
         <div className="st-row">
           <button className="st-btn" onClick={() => v.setFrame(v.frameIndex - 1)} disabled={v.frameIndex === 0} aria-label={t('Momento anterior')}>
             <Icon name="stepback" />
           </button>
-          <button className="st-play" onClick={() => v.toggle()} aria-label={v.playing ? t('Pausar') : t('Reproducir')}>
-            <Icon name={v.playing ? 'pause' : 'play'} size={22} />
-          </button>
+          {playBtn}
           <button className="st-btn" onClick={() => v.setFrame(v.frameIndex + 1)} disabled={v.frameIndex >= doc.frames.length - 1} aria-label={t('Momento siguiente')}>
             <Icon name="stepfwd" />
           </button>
@@ -862,7 +883,7 @@ function Timeline({ v, editing, animation, say }: { v: BoardView; editing: boole
           <button className="st-btn text" onClick={() => v.setSpeed(nextSpeed)} aria-label={t('Velocidad {s}', { s: speedLabel })} title={t('Velocidad')}>
             {speedLabel}
           </button>
-          {!editing && <ViewSwitch v={v} />}
+          <ViewSwitch v={v} />
         </div>
       )}
       {!editing && !anim && (
@@ -872,32 +893,33 @@ function Timeline({ v, editing, animation, say }: { v: BoardView; editing: boole
         </div>
       )}
       {anim && (
-        <div className="st-row">
-          <span className="st-muted">{t('Momentos')}</span>
-          <div className="st-frames">
+        <div className="st-row st-moments">
+          {editing ? playBtn : <span className="st-muted">{t('Momentos')}</span>}
+          <div ref={framesRef} className="st-frames" role="group" aria-label={t('Momentos')}>
             {doc.frames.map((f, i) => (
               <button key={f.id} className={'st-frame' + (i === v.frameIndex ? ' on' : '')} onClick={() => v.setFrame(i)} aria-label={t('Momento {n}', { n: i + 1 })} aria-current={i === v.frameIndex}>
                 {i + 1}
               </button>
             ))}
-            {editing && animation && (
-              <button
-                className="st-frame add"
-                onClick={() => {
-                  v.addFrame();
-                  say(t('Momento {n}: mueve las fichas a su nueva posición', { n: v.frameIndex + 1 }));
-                }}
-                title={t('Añadir un momento después del actual')}
-              >
-                <Icon name="plus" size={16} /> {t('Momento')}
-              </button>
-            )}
-            {editing && (
-              <button className="st-frame" onClick={() => v.deleteFrame()} aria-label={t('Eliminar este momento')} title={t('Eliminar este momento')}>
-                <Icon name="trash" size={16} />
-              </button>
-            )}
           </div>
+          {editing && animation && (
+            <button
+              className="st-frame add"
+              onClick={() => {
+                v.addFrame();
+                say(t('Momento {n}: mueve las fichas a su nueva posición', { n: v.frameIndex + 1 }));
+              }}
+              title={t('Añadir un momento después del actual')}
+              aria-label={t('Añadir un momento después del actual')}
+            >
+              <Icon name="plus" size={16} /> <span className="st-add-lbl">{t('Momento')}</span>
+            </button>
+          )}
+          {editing && (
+            <button className="st-btn st-frame-del" onClick={() => v.deleteFrame()} aria-label={t('Eliminar este momento')} title={t('Eliminar este momento')}>
+              <Icon name="trash" size={18} />
+            </button>
+          )}
         </div>
       )}
       {!editing && frame?.note && <p className="st-note">{frame.note}</p>}

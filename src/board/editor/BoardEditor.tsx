@@ -13,6 +13,7 @@ import { Empty, useUI } from '../../ui/ui';
 import { t } from '../../i18n';
 import { BoardStudio } from './BoardStudio';
 import { ExportDialog } from './ExportDialog';
+import { NameField } from './NameField';
 
 const SAVE_DELAY = 900;
 const draftKey = (id: string) => `draft:board:${id}`;
@@ -145,11 +146,7 @@ function Editor({ initial, remote }: { initial: BoardDoc; remote: BoardDoc }) {
         <button className="icon-btn" onClick={back} aria-label={t('Volver')}>
           <Icon name="left" />
         </button>
-        {editing ? (
-          <input className="ed-name" value={doc.name} onChange={(e) => rename(e.target.value)} aria-label={t('Nombre de la pizarra')} />
-        ) : (
-          <h1 className="ed-title">{doc.name}</h1>
-        )}
+        <NameField as="h1" className="ed-title" value={doc.name} onSave={rename} editable={canEdit} />
         <span className={'ed-save ' + save} aria-live="polite">
           {save === 'saved' ? (navigator.onLine ? t('Guardado') : t('Guardado en el dispositivo')) : t('Guardando…')}
         </span>

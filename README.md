@@ -2,8 +2,13 @@
 
 Aplicación web para entrenadores de fútbol: temporada y calendario, plantilla,
 asistencia y convocatorias, sesiones de entrenamiento, biblioteca de ejercicios
-(66 predefinidos con diagrama) y una **pizarra táctica animable** que exporta a
-imagen PNG y a vídeo.
+y una **pizarra táctica animable** que exporta a imagen PNG y a vídeo.
+
+La biblioteca inicial trae solo seis ejemplos, pocos pero bien hechos y
+animados paso a paso: tres ejercicios clásicos (rondo 4 contra 1, pared y
+finalización, 2 contra 1 con portero) y tres situaciones tácticas (salida de
+balón con tres, ataque por banda con desdoblamiento y centro, basculación
+defensiva en 1-4-4-2). Todos son editables.
 
 Funciona en móvil, tableta y ordenador, también sin conexión. No requiere ningún
 servicio de pago: con Firebase basta el plan gratuito (Spark), y sin Firebase la
@@ -26,14 +31,15 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
 - **Un toque selecciona, dos toques abren sus opciones**: con doble toque (o
   doble clic) aparece encima una barra pequeña con lo único que se puede hacer
   con ella (dorsal, color, duplicar, borrar…).
-- **Girar el campo**: el botón de arriba a la izquierda lo gira de 45° en 45°
-  (horizontal, en diagonal, vertical…); las fichas y los textos siguen de pie.
+- **Girar el campo**: el botón de arriba a la izquierda lo gira de 90° en 90°
+  (horizontal o vertical, hacia un lado o el otro); las fichas y los textos
+  siguen de pie.
 - **Vista 3D**: el selector «2D | 3D», debajo del campo junto a la
   reproducción (nunca encima de la pizarra), muestra el campo en
   perspectiva, en diagonal, con césped a franjas y gradas a lo lejos; las
   fichas son discos con relieve y sombra, el balón y los conos tienen volumen y
   las porterías, red. En 3D el botón de girar mueve la cámara alrededor del
-  campo, también de 45° en 45°. Es para ver, reproducir y exportar (imagen y
+  campo, también de 90° en 90° (siempre en diagonal). Es para ver, reproducir y exportar (imagen y
   vídeo): al pulsar «Editar» la pizarra pasa al plano (2D) y, con «Listo»,
   vuelve el 3D.
 - **Porteros con otra forma**: el portero es un hexágono (en 3D, un prisma
@@ -57,6 +63,13 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
 - **Pizarra en blanco**: se empieza con el campo vacío, se colocan jugadores y
   material y al final se elige **Estática** (una imagen) o **Con movimiento**
   (momentos que se animan uno tras otro).
+- **Editar en el móvil**: al pulsar «Editar» la pizarra ocupa la pantalla y
+  todo queda a mano: arriba deshacer, «Campo» y «Listo»; justo debajo del campo,
+  «Estática | Con movimiento» y, con movimiento, la fila de momentos (con
+  reproducir, «+ Momento», siempre visible, y borrar); abajo, la barra de fichas.
+- **Nombre editable**: el nombre de la jugada o del ejercicio se cambia
+  tocándolo (Intro o tocar fuera lo guarda; Escape lo deja como estaba). El
+  archivo exportado lleva ese nombre.
 - **Campo**: qué parte se ve, aspecto y tamaño de las fichas.
 - **Exportar imagen o vídeo, en 2D o en 3D**: el botón «Exportar» pregunta
   primero qué se quiere (una pizarra estática sale como imagen PNG; una con

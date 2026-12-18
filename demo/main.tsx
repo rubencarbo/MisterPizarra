@@ -7,6 +7,7 @@ import { boardToSVG } from '../src/board/render-svg';
 import { viewSize } from '../src/board/geometry';
 import { BoardStudio } from '../src/board/editor/BoardStudio';
 import { ExportDialog, downloadFile, type SaveFile } from '../src/board/editor/ExportDialog';
+import { NameField } from '../src/board/editor/NameField';
 import { Icon } from '../src/ui/Icon';
 import { PREDEFINED } from '../src/domain/predefined';
 import { buildPredefined } from '../src/domain/buildPredefined';
@@ -110,22 +111,34 @@ function buildItems(): Item[] {
   return items;
 }
 
-/** En pantallas estrechas el alto del campo sigue su proporción para no dejar hueco vacío. */
+/**
+ * En pantallas estrechas el alto del campo sigue su proporción para no dejar
+ * hueco vacío. Al editar, se reserva sitio para la barra de arriba, los
+ * momentos y la barra de fichas: todo cabe en la pantalla del móvil.
+ */
 function useBoardHeight(doc: BoardDoc | undefined, editing: boolean): number | undefined {
   const [h, setH] = useState<number>();
+  const anim = (doc?.frames.length ?? 1) > 1;
   useEffect(() => {
     const calc = () => {
       if (!doc || window.innerWidth >= 760) return setH(undefined);
       const sz = viewSize(doc.pitch);
       const w = Math.min(window.innerWidth, 1600) - 24;
       const ideal = w * (sz.h / sz.w) * 1.08 + 16;
-      setH(Math.round(Math.max(240, Math.min(ideal, window.innerHeight * (editing ? 0.58 : 0.7)))));
+      const room = editing ? window.innerHeight - (anim ? 280 : 236) : window.innerHeight * 0.7;
+      setH(Math.round(Math.max(220, Math.min(ideal, room))));
     };
     calc();
     window.addEventListener('resize', calc);
     return () => window.removeEventListener('resize', calc);
-  }, [doc, editing]);
+  }, [doc, editing, anim]);
   return h;
+}
+
+/** Al empezar a editar en el móvil, la pizarra ocupa la pantalla (con sus barras a mano). */
+function showStudio() {
+  if (window.innerWidth >= 760) return;
+  requestAnimationFrame(() => document.querySelector('.demo-studio')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }
 
 // En Claude, la página no puede descargar archivos por sí misma: lo hace la
@@ -160,7 +173,7 @@ function Demo() {
   const [tab, setTab] = useState<'ex' | 'tac'>('tac');
   const [cat, setCat] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [currentKey, setCurrentKey] = useState('salida-433');
+  const [currentKey, setCurrentKey] = useState('salida-de-tres');
   const [editing, setEditing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [, setTick] = useState(0);
@@ -180,6 +193,7 @@ function Demo() {
     firstLang.current = lang;
     docs.current.clear();
     viewRef.current?.setDoc(getDoc(current));
+    setTick((x) => x + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
@@ -198,12 +212,16 @@ function Demo() {
     const blank = items.find((i) => i.key === BLANK)!;
     viewRef.current?.setDoc(getDoc(blank));
     setEditing(true);
-    if (window.innerWidth < 1180) document.querySelector('.stage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (window.innerWidth < 760) showStudio();
+    else if (window.innerWidth < 1180) document.querySelector('.stage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  const rename = (name: string) => viewRef.current?.mutate((d) => ({ ...d, name }));
 
   const reset = () => {
     docs.current.delete(current.key);
     viewRef.current?.setDoc(getDoc(current));
+    setTick((x) => x + 1);
   };
 
   const allCats = useMemo(() => [...new Set(items.filter((i) => i.kind === 'ex').flatMap((i) => i.cats))], [items]);
@@ -215,16 +233,14 @@ function Demo() {
     <>
       <header className="top">
         <div className="brand">
-          <svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true">
             <rect width="64" height="64" rx="14" fill="#facc15" />
-            <rect x="9" y="14" width="46" height="36" rx="3" fill="none" stroke="#0f3d22" strokeWidth="3" />
-            <line x1="32" y1="14" x2="32" y2="50" stroke="#0f3d22" strokeWidth="3" />
-            <circle cx="32" cy="32" r="6" fill="none" stroke="#0f3d22" strokeWidth="3" />
+            <rect x="9" y="14" width="46" height="36" rx="3" fill="none" stroke="#0f3d22" strokeWidth="4" />
+            <line x1="32" y1="14" x2="32" y2="50" stroke="#0f3d22" strokeWidth="4" />
+            <circle cx="32" cy="32" r="6" fill="none" stroke="#0f3d22" strokeWidth="4" />
           </svg>
-          <div>
-            <h1>{t('Pizarra táctica')}</h1>
-            <p>{t('Mister Pizarra · demostración del visor y editor de ejercicios y jugadas')}</p>
-          </div>
+          <h1>{t('Pizarra táctica')}</h1>
+          <span className="sub">{t('Mister Pizarra · demostración')}</span>
         </div>
         <div className="mode" role="radiogroup" aria-label={t('Idioma')}>
           {LANGS.map((l) => (
@@ -238,15 +254,12 @@ function Demo() {
       <div className="wrap">
         <section className="stage" aria-label={t('Pizarra')}>
           <div className="stage-head">
-            <div className="grow">
-              <h2>{current.name}</h2>
-              <div className="meta">
-                {[...current.cats, frames > 1 ? tn(frames, 'Animación · {n} momento', 'Animación · {n} momentos') : t('Diagrama estático')].map((x) => (
-                  <span key={x} className="tag">
-                    {x}
-                  </span>
-                ))}
-              </div>
+            <div className="grow title-line">
+              <NameField value={doc.name || current.name} onSave={rename} />
+              <span className="meta tag">
+                {current.cats[0] && <span className="meta-cat">{current.cats[0]} · </span>}
+                {frames > 1 ? tn(frames, '{n} momento', '{n} momentos') : t('Estática')}
+              </span>
             </div>
             <div className="stage-actions">
               <button className="btn primary export" onClick={() => setExporting(true)} title={t('Exportar imagen o vídeo')} aria-label={t('Exportar')}>
@@ -269,6 +282,7 @@ function Demo() {
               onEditingChange={(e) => {
                 setEditing(e);
                 setTick((x) => x + 1);
+                if (e) showStudio();
               }}
               onCommit={(d) => {
                 docs.current.set(current.key, d);
@@ -365,13 +379,13 @@ function Demo() {
                 <b>{t('Desde cero:')}</b> {t('pulsa «+ Pizarra en blanco» y añade jugadores, balón y material.')}
               </li>
               <li>
-                <b>{t('Editar:')}</b> {t('pulsa «Editar». Toca una ficha de la barra de abajo para añadirla (o arrástrala a su sitio); para moverlas, púlsalas y arrástralas.')}
+                <b>{t('Editar:')}</b> {t('pulsa «Editar». Toca una ficha de la barra de abajo para añadirla (o arrástrala a su sitio); para moverlas, púlsalas y arrástralas. Toca el nombre de la pizarra para cambiarlo.')}
               </li>
               <li>
                 <b>{t('Opciones de una ficha:')}</b> {t('un toque la selecciona; dos toques (o doble clic) muestran encima sus opciones: dorsal, color, duplicar, borrar…')}
               </li>
               <li>
-                <b>{t('Girar el campo:')}</b> {t('el botón de arriba a la izquierda lo gira de 45° en 45° (en diagonal, vertical, horizontal…).')}
+                <b>{t('Girar el campo:')}</b> {t('el botón de arriba a la izquierda lo gira de 90° en 90° (vertical u horizontal, hacia un lado o el otro).')}
               </li>
               <li>
                 <b>{t('Vista 3D:')}</b> {t('elige «2D | 3D» debajo del campo para verlo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Es para ver y reproducir: al pulsar «Editar» se pasa al plano (2D) y, con «Listo», vuelve el 3D.')}
@@ -386,7 +400,7 @@ function Demo() {
                 <b>{t('Exportar:')}</b> {t('pulsa «Exportar». Si la pizarra es estática se crea una imagen; si tiene movimiento, un vídeo (o la imagen del momento que ves). Antes eliges si la quieres en 2D o en 3D, con una vista previa de cada una.')}
               </li>
               <li>
-                <b>{t('Animar:')}</b> {t('elige «Con movimiento», mueve las fichas en cada momento y pulsa reproducir.')}
+                <b>{t('Animar:')}</b> {t('al editar, justo debajo del campo, elige «Con movimiento»; añade momentos con «+ Momento», mueve las fichas en cada uno y pulsa reproducir.')}
               </li>
             </ul>
           </details>

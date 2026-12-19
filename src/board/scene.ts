@@ -67,7 +67,20 @@ export interface SceneOptions {
   skip?: Set<string>;
 }
 
-export const DEFAULT_TEAM_COLORS = { A: '#dc2626', B: '#2563eb', C: '#f59e0b' } as const;
+export const DEFAULT_TEAM_COLORS = { A: '#dc2626', B: '#2563eb', C: '#facc15' } as const;
+
+/** Brillo percibido (0..255) de un color #rrggbb (null si no se entiende). */
+export function colorLuma(c: string): number | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+}
+
+/** Color claro: el dorsal se escribe en oscuro encima (amarillo, blanco, celeste…). */
+export const isLightColor = (c: string) => (colorLuma(c) ?? 0) > 150;
+/** Casi blanco: necesita un borde oscuro para verse. */
+export const isWhitish = (c: string) => (colorLuma(c) ?? 0) > 215;
 
 export const LINE_KIND_LABELS: Record<LineObj['kind'], string> = {
   pass: 'Pase',
@@ -242,19 +255,24 @@ function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
     const rr = { x: x + Math.cos(a - 0.5) * r * 1.05, y: y + Math.sin(a - 0.5) * r * 1.05 };
     prims.push({ t: 'poly', pts: [l.x, l.y, tip.x, tip.y, rr.x, rr.y], closed: true, fill: color });
   }
-  let textColor = '#ffffff';
+  // Con cualquier color elegido el dorsal se lee: en oscuro sobre colores
+  // claros y con borde oscuro si el color es casi blanco.
+  const ink = isLightColor(color) ? '#111827' : '#ffffff';
+  const edge = isWhitish(color) ? 'rgba(17,24,39,0.8)' : '#ffffff';
+  // El rival (B) se dibuja en blanco con un aro de su color, salvo si su color es blanco.
+  const ring = o.team === 'B' && !isWhitish(color);
+  const ringInk = isLightColor(color) ? '#111827' : color;
+  let textColor = ink;
   if (o.goalkeeper) {
-    const light = o.team === 'B';
-    prims.push({ t: 'poly', pts: hexPts(x, y, r * 1.14), closed: true, fill: light ? '#ffffff' : color, stroke: light ? color : '#ffffff', sw: r * (light ? 0.26 : 0.14) });
-    textColor = light ? color : o.team === 'C' ? '#111827' : '#ffffff';
-  } else if (o.team === 'B') {
+    prims.push({ t: 'poly', pts: hexPts(x, y, r * 1.14), closed: true, fill: ring ? '#ffffff' : color, stroke: ring ? color : edge, sw: r * (ring ? 0.26 : 0.14) });
+    textColor = ring ? ringInk : ink;
+  } else if (ring) {
     prims.push({ t: 'circle', x, y, r: r * 0.92, fill: '#ffffff', stroke: color, sw: r * 0.3 });
-    textColor = color;
+    textColor = ringInk;
   } else if (o.team === 'C') {
-    prims.push({ t: 'rect', x: x - r * 0.95, y: y - r * 0.95, w: r * 1.9, h: r * 1.9, rx: r * 0.35, fill: color, stroke: '#ffffff', sw: r * 0.14 });
-    textColor = '#111827';
+    prims.push({ t: 'rect', x: x - r * 0.95, y: y - r * 0.95, w: r * 1.9, h: r * 1.9, rx: r * 0.35, fill: color, stroke: edge, sw: r * 0.14 });
   } else {
-    prims.push({ t: 'circle', x, y, r, fill: color, stroke: '#ffffff', sw: r * 0.14 });
+    prims.push({ t: 'circle', x, y, r, fill: color, stroke: edge, sw: r * 0.14 });
   }
   if (o.showLabel && o.label) {
     const size = o.label.length <= 2 ? r * 1.05 : r * Math.max(0.55, 2.1 / o.label.length);

@@ -35,6 +35,33 @@ export function defaultPitch(kind: 'tactic' | 'exercise'): PitchSettings {
   };
 }
 
+/**
+ * Colores de equipo elegidos por el usuario (rojo/azul/comodín cambiados al
+ * dejar pulsada su ficha): se recuerdan en el dispositivo y son los de las
+ * pizarras nuevas.
+ */
+const COLORS_KEY = 'mp.teamColors';
+const HEX = /^#[0-9a-f]{6}$/i;
+
+export function preferredTeamColors(): Partial<Record<TeamSide, string>> {
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(COLORS_KEY) ?? '{}') as Record<string, unknown>;
+    const out: Partial<Record<TeamSide, string>> = {};
+    for (const k of ['A', 'B', 'C'] as const) if (typeof raw[k] === 'string' && HEX.test(raw[k] as string)) out[k] = raw[k] as string;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function savePreferredTeamColors(colors: Record<TeamSide, string>) {
+  try {
+    globalThis.localStorage?.setItem(COLORS_KEY, JSON.stringify(colors));
+  } catch {
+    // Sin almacenamiento (modo privado…): se usa solo en esta pizarra.
+  }
+}
+
 export function newFrame(): Frame {
   return { id: uid(), duration: 1.2, hold: 0.4 };
 }
@@ -49,7 +76,7 @@ export function newBoard(teamId: string, kind: 'tactic' | 'exercise', name?: str
     pitch: defaultPitch(kind),
     objects: [],
     frames: [{ id: uid(), duration: 0, hold: 0.6 }],
-    teamColors: { ...DEFAULT_TEAM_COLORS },
+    teamColors: { ...DEFAULT_TEAM_COLORS, ...preferredTeamColors() },
     createdAt: now,
     updatedAt: now,
   };

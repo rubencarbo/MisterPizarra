@@ -16,6 +16,7 @@ import { drawScene3D, itemHeight3D } from './render-3d';
 import { hitTest, itemsInRect, orientedBounds } from './hit';
 import { frameState, frameTime, isAction, playStateAt, timeline, totalDuration, type PlayState } from './animation';
 import { makeBall, makeEquipment, makeFreehand, makeLine, makePlayer, makeText, makeZone } from './factory';
+import { animateArrows, applyAction, reapplyAction, syncPasses } from './actions';
 import {
   addObjects,
   cloneObjects,
@@ -80,6 +81,19 @@ type Op =
   | { k: 'erase'; base: BoardDoc }
   | { k: 'pinch'; d0: number; mid0: Pt; zoom0: number; pan0: Pt };
 
+/** Lo que ha hecho una flecha de movimiento recién dibujada. */
+export interface ActionInfo {
+  kind: LineKind;
+  /** Momento (índice) en que ha quedado la flecha. */
+  frame: number;
+  /** La jugada ha seguido en el momento siguiente. */
+  advanced: boolean;
+  /** Pase o conducción sin balón junto a quien lo hace. */
+  noBall: boolean;
+  /** Cuántas fichas se mueven. */
+  moved: number;
+}
+
 export interface BoardViewOptions {
   editable?: boolean;
   /** Se llama tras cada cambio confirmado (para guardar). */
@@ -91,6 +105,8 @@ export interface BoardViewOptions {
    * si su menú está abierto (se abre con doble toque).
    */
   onObjectTap?: (id: string, menu: boolean) => void;
+  /** Se ha dibujado una flecha que mueve fichas (pizarra con movimiento). */
+  onAction?: (info: ActionInfo) => void;
   loop?: boolean;
   /**
    * Herramientas que no se desactivan solas. Por defecto, tras dibujar una
@@ -461,6 +477,26 @@ export class BoardView {
     const r = insertFrame(this.doc, this.frameIndex);
     this.mutate(() => r.doc);
     this.setFrame(r.index);
+  }
+
+  /**
+   * Pasa una pizarra estática a «con movimiento»: las flechas que ya había se
+   * convierten en movimiento y, si no hay ninguna, se añade el momento 2. Se
+   * queda en el momento 1, listo para dibujar flechas. Devuelve cuántas
+   * flechas se han convertido.
+   */
+  makeAnimated(): number {
+    if (this.doc.frames.length > 1) return 0;
+    const res = animateArrows(this.doc, this.shownTokenRadius());
+    const next = res.doc.frames.length > 1 ? res.doc : insertFrame(res.doc, 0).doc;
+    this.mutate(() => next);
+    this.setFrame(0);
+    return res.count;
+  }
+
+  /** Cambia el tipo de una flecha (y, si es de movimiento, lo que mueve). */
+  setLineKind(id: string, kind: LineKind, style: Partial<LineObj>) {
+    this.mutate((d) => reapplyAction(updateObject<LineObj>(d, id, { ...style, kind }), id, this.shownTokenRadius()));
   }
 
   /** Deja una sola imagen (la del momento actual) y quita la animación. */
@@ -1202,13 +1238,22 @@ export class BoardView {
     this.opBase = null;
     if (!op) return;
     let committed: BoardDoc | null = null;
+    let actionInfo: ActionInfo | null = null;
     switch (op.k) {
       case 'move':
-        if (base && this.doc !== base) committed = this.doc;
+        if (base && this.doc !== base) {
+          // El balón de un pase sigue a quien lo recibe si este se mueve.
+          if (this.doc.frames.length > 1) this.doc = syncPasses(this.doc, this.shownTokenRadius(), new Set(op.ids));
+          committed = this.doc;
+        }
         if (!op.moved && op.tap && !op.fresh) this.tapObject(op.tap);
         break;
       case 'handle':
-        if (base && this.doc !== base) committed = this.doc;
+        if (base && this.doc !== base) {
+          // Cambiar los extremos de una flecha de movimiento cambia su movimiento.
+          this.doc = reapplyAction(this.doc, op.h.id, this.shownTokenRadius());
+          committed = this.doc;
+        }
         if (!op.moved) this.tapObject(op.h.id);
         break;
       case 'erase':
@@ -1226,11 +1271,21 @@ export class BoardView {
         const fromPt = op.from.objectId ? this.resolve(op.from, this.state) : op.from;
         if (dist(fromPt, to.objectId ? this.resolve(to, this.state) : to) * this.cam.s > 12) {
           let l: BoardObject = makeLine(op.kind, op.from, to);
-          // Una acción (pase, conducción…) es de su momento: al siguiente ya no está.
-          // Una línea de referencia sigue desde aquí en adelante.
-          if (isAction(l)) l = { ...l, frames: [this.doc.frames[this.frameIndex].id] };
-          else if (this.frameIndex > 0) l = { ...l, frames: this.doc.frames.slice(this.frameIndex).map((f) => f.id) };
-          this.doc = addObjects(this.doc, [l]);
+          if (isAction(l) && this.doc.frames.length > 1) {
+            // Con movimiento, la flecha mueve las fichas al momento siguiente
+            // (y, si la jugada sigue desde quien recibe, pasa a ese momento).
+            const res = applyAction(this.doc, l, this.frameIndex, this.shownTokenRadius());
+            this.doc = res.doc;
+            this.frameIndex = res.frameIndex;
+            this.time = frameTime(this.doc.frames, this.frameIndex);
+            actionInfo = { kind: op.kind, frame: res.frameIndex, advanced: res.advanced, noBall: res.noBall, moved: res.moved.length };
+          } else {
+            // Una acción (pase, conducción…) es de su momento: al siguiente ya no está.
+            // Una línea de referencia sigue desde aquí en adelante.
+            if (isAction(l)) l = { ...l, frames: [this.doc.frames[this.frameIndex].id] };
+            else if (this.frameIndex > 0) l = { ...l, frames: this.doc.frames.slice(this.frameIndex).map((f) => f.id) };
+            this.doc = addObjects(this.doc, [l]);
+          }
           committed = this.doc;
           this.selection = [l.id];
         }
@@ -1276,6 +1331,7 @@ export class BoardView {
       this.invalidate();
       this.emit();
     }
+    if (actionInfo) this.opts.onAction?.(actionInfo);
   }
 
   /** Toque simple sobre un objeto: lo deja seleccionado; el doble toque abre su menú. */

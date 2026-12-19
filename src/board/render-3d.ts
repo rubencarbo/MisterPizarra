@@ -43,7 +43,7 @@ function shade(c: string, t: number): string {
 function isLight(c: string): boolean {
   const v = rgb(c);
   if (!v) return false;
-  return 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2] > 170;
+  return 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2] > 150;
 }
 
 // ------------------------------------------------------------------ geometría

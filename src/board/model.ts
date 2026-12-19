@@ -150,6 +150,12 @@ export interface LineObj extends BaseObject {
   dash?: 'solid' | 'dashed' | 'dotted';
   arrowEnd: boolean;
   arrowStart?: boolean;
+  /**
+   * Flecha de movimiento (pizarras con movimiento): fichas que esta flecha
+   * lleva a su sitio en el momento siguiente (el pase mueve el balón, la
+   * carrera al jugador…). Si falta, la flecha solo se dibuja.
+   */
+  drives?: ID[];
 }
 
 export interface ZoneObj extends BaseObject {

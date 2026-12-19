@@ -48,8 +48,8 @@ function blankItem(): Item {
         [
           t('Elige qué parte del campo se ve con el botón «Campo»; el botón de arriba a la izquierda lo gira.'),
           t('Toca jugadores, balón y material en la barra de abajo para añadirlos (o arrástralos a su sitio).'),
-          t('Dibuja pases y movimientos con las flechas.'),
-          t('Al final decide: «Estática» (una sola imagen) o «Con movimiento» (momentos que se animan).'),
+          t('Elige «Con movimiento» si quieres una jugada animada, o déjala «Estática» (una sola imagen).'),
+          t('Despliega «Flechas» y arrastra desde los jugadores: con movimiento, cada pase, conducción o carrera mueve sus fichas. El «?» lo explica paso a paso.'),
         ],
       ],
     ],
@@ -118,6 +118,19 @@ function buildItems(): Item[] {
  */
 function useBoardHeight(doc: BoardDoc | undefined, editing: boolean): number | undefined {
   const [h, setH] = useState<number>();
+  // Alto de las barras de la pizarra (cambia al editar, al desplegar las flechas…):
+  // al editar en el móvil, el campo ocupa lo que dejan libre.
+  const [chrome, setChrome] = useState(0);
+  useEffect(() => {
+    const studio = document.querySelector('.demo-studio .studio');
+    const stage = studio?.querySelector('.st-stage');
+    if (!studio || !stage) return;
+    const measure = () => setChrome(Math.round(studio.getBoundingClientRect().height - stage.getBoundingClientRect().height));
+    const ro = new ResizeObserver(measure);
+    ro.observe(studio);
+    measure();
+    return () => ro.disconnect();
+  }, []);
   const anim = (doc?.frames.length ?? 1) > 1;
   useEffect(() => {
     const calc = () => {
@@ -125,13 +138,13 @@ function useBoardHeight(doc: BoardDoc | undefined, editing: boolean): number | u
       const sz = viewSize(doc.pitch);
       const w = Math.min(window.innerWidth, 1600) - 24;
       const ideal = w * (sz.h / sz.w) * 1.08 + 16;
-      const room = editing ? window.innerHeight - (anim ? 280 : 236) : window.innerHeight * 0.7;
+      const room = editing ? window.innerHeight - Math.max(chrome, anim ? 268 : 224) - 12 : window.innerHeight * 0.7;
       setH(Math.round(Math.max(220, Math.min(ideal, room))));
     };
     calc();
     window.addEventListener('resize', calc);
     return () => window.removeEventListener('resize', calc);
-  }, [doc, editing, anim]);
+  }, [doc, editing, anim, chrome]);
   return h;
 }
 
@@ -170,6 +183,8 @@ function Demo() {
   const items = useMemo(() => buildItems(), [lang]);
   const docs = useRef(new Map<string, BoardDoc>());
   const viewRef = useRef<BoardView | null>(null);
+  // Pruebas automáticas (solo con ?debug en la dirección): acceso a la pizarra.
+  if (location.search.includes('debug')) (window as unknown as { __view?: () => BoardView | null }).__view = () => viewRef.current;
   const [tab, setTab] = useState<'ex' | 'tac'>('tac');
   const [cat, setCat] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -391,16 +406,16 @@ function Demo() {
                 <b>{t('Vista 3D:')}</b> {t('elige «2D | 3D» debajo del campo para verlo en perspectiva, con las fichas en relieve; en 3D, el botón de girar mueve la cámara alrededor del campo. Es para ver y reproducir: al pulsar «Editar» se pasa al plano (2D) y, con «Listo», vuelve el 3D.')}
               </li>
               <li>
-                <b>{t('Porteros:')}</b> {t('tienen forma de hexágono para distinguirlos del resto de su equipo.')}
+                <b>{t('Jugadores y porteros:')}</b> {t('rojo, azul y comodín (amarillo), y «Portero» (el del rojo y, si ya está, el del azul, en forma de hexágono). Deja pulsada una ficha de equipo para cambiar su color: se queda para tus pizarras nuevas.')}
               </li>
               <li>
-                <b>{t('Flechas:')}</b> {t('elige Pase, Conducción o Carrera y arrastra sobre el campo desde el jugador. Cada flecha es una acción de su momento: se ve mientras se ejecuta y en el momento siguiente ya no está.')}
+                <b>{t('Flechas:')}</b> {t('toca «Flechas» para desplegar Pase, Conducción, Carrera y Tiro, y arrastra desde el jugador. Con movimiento, cada flecha mueve sus fichas al momento siguiente; si sigues desde quien recibe, la jugada avanza sola. El «?» lo explica con ejemplos.')}
               </li>
               <li>
                 <b>{t('Exportar:')}</b> {t('pulsa «Exportar». Si la pizarra es estática se crea una imagen; si tiene movimiento, un vídeo (o la imagen del momento que ves). Antes eliges si la quieres en 2D o en 3D, con una vista previa de cada una.')}
               </li>
               <li>
-                <b>{t('Animar:')}</b> {t('al editar, justo debajo del campo, elige «Con movimiento»; añade momentos con «+ Momento», mueve las fichas en cada uno y pulsa reproducir.')}
+                <b>{t('Animar:')}</b> {t('al editar, justo debajo del campo, elige «Con movimiento» y dibuja flechas. También puedes ir a un momento y arrastrar las fichas a su nuevo sitio. Pulsa reproducir para verlo.')}
               </li>
             </ul>
           </details>

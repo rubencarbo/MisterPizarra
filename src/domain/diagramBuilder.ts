@@ -5,6 +5,7 @@
 import type { BoardDoc, EquipmentKind, LineKind, PitchViewKind, PlacedObject, TeamSide, Anchor } from '../board/model';
 import { newBoard, makePlayer, makeBall, makeEquipment, makeLine, makeZone, makeText } from '../board/factory';
 import { insertFrame, withPosition } from '../board/ops';
+import { DEFAULT_TEAM_COLORS } from '../board/scene';
 import { t as tr } from '../i18n';
 
 type P = [number, number];
@@ -23,7 +24,9 @@ export class DiagramBuilder {
 
   constructor(teamId: string, name: string, view: PitchViewKind = 'free', free: { w: number; h: number } = { w: 30, h: 20 }) {
     this.doc = newBoard(teamId, 'exercise', tr(name));
+    // Los ejemplos se ven siempre con sus colores (rojos, azules, comodines).
     this.doc.pitch = { ...this.doc.pitch, view, freeSize: free, markings: true };
+    this.doc.teamColors = { ...DEFAULT_TEAM_COLORS };
   }
 
   private add<T extends { id: string }>(o: T, ref?: string): T {

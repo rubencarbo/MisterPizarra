@@ -48,13 +48,37 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   «para moverlo…», la herramienta elegida y su botón «Terminar»/«Cancelar»)
   salen en una franja entre el campo y la barra de fichas, nunca encima del
   campo.
-- **Barra de fichas**: jugadores rojo y azul y balón; lápiz, pase,
-  conducción y carrera; portero, cono y portería; y «Más».
+- **Barra de fichas**: jugadores (rojo, azul, comodín amarillo y portero,
+  juntos); balón, lápiz y «Flechas»; cono, portería y «Más». En el móvil va
+  en dos filas de cinco, todo a la vista sin desplazar la barra.
+- **Portero**: pone el del equipo rojo y, si ya está, el del azul (la ficha de
+  la barra muestra cuál toca).
+- **Colores de los equipos**: dejando pulsada la ficha roja, azul o de
+  comodín (o con clic derecho) se despliegan diez colores. El elegido cambia
+  todo el equipo en la pizarra y queda como color por defecto en las pizarras
+  nuevas del dispositivo. Si se elige el color del otro equipo, se
+  intercambian. Con colores claros (blanco, amarillo, celeste) el dorsal se
+  escribe en oscuro para que se lea.
 - **Lápiz**: sigue activo después de cada trazo para dibujar varios seguidos
   (por ejemplo, una flecha hecha con varias líneas) hasta pulsar «Terminar»
   o volver a tocar «Lápiz».
-- **Flechas**: Pase, Conducción, Carrera y Lápiz están a mano; el resto de
-  flechas, material, zonas y texto, en «Más».
+- **Flechas, plegadas**: «Flechas» despliega encima de la barra Pase,
+  Conducción, Carrera y Tiro, y un «?» que lo explica en tres pasos con un
+  ejemplo animado de cada una. El resto de flechas, material, zonas y texto
+  están en «Más».
+- **Las flechas mueven las fichas** (pizarras con movimiento): se arrastra
+  desde el jugador y la flecha deja hecho su movimiento en el momento
+  siguiente, que se crea solo si hace falta. El pase lleva el balón a los pies
+  de quien recibe; la conducción mueve al jugador y su balón; la carrera, solo
+  al jugador; el tiro, el balón hasta donde se suelta. Las flechas que se
+  dibujan en el mismo momento ocurren a la vez. Si la flecha sale de quien
+  recibe el balón (o de quien ya se mueve), la jugada pasa sola al momento
+  siguiente: pase, pase y pase se encadenan sin tocar la fila de momentos. Un
+  pase a un compañero que corre va a donde llega (pase al hueco). Borrar la
+  flecha (o deshacer) quita su movimiento; cambiar su tipo o sus extremos lo
+  recalcula. Al pasar una pizarra estática a «Con movimiento», las flechas que
+  ya tenía se convierten en jugada. Las fichas también se pueden seguir
+  colocando a mano en cada momento.
 - **Flechas de acción, solo en su momento**: un pase (o una conducción, una
   carrera, un tiro…) es algo puntual. Su flecha pertenece al momento en que se
   dibuja: se ve en ese momento y mientras se ejecuta el movimiento hacia el
@@ -66,7 +90,9 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
 - **Editar en el móvil**: al pulsar «Editar» la pizarra ocupa la pantalla y
   todo queda a mano: arriba deshacer, «Campo» y «Listo»; justo debajo del campo,
   «Estática | Con movimiento» y, con movimiento, la fila de momentos (con
-  reproducir, «+ Momento», siempre visible, y borrar); abajo, la barra de fichas.
+  reproducir, «+ Momento», siempre visible, y borrar); abajo, las flechas (si
+  están desplegadas) y la barra de fichas. El campo se encoge lo justo para
+  que todo quepa.
 - **Nombre editable**: el nombre de la jugada o del ejercicio se cambia
   tocándolo (Intro o tocar fuera lo guarda; Escape lo deja como estaba). El
   archivo exportado lleva ese nombre.

@@ -5,7 +5,7 @@
 import type { Complexity } from '../../domain/types';
 import type { LineKind, TeamSide } from '../model';
 import type { PlaceKind, Tool } from '../view';
-import { DEFAULT_TEAM_COLORS, EQUIPMENT_COLORS, LINE_KIND_DEFAULTS } from '../scene';
+import { DEFAULT_TEAM_COLORS, EQUIPMENT_COLORS, LINE_KIND_DEFAULTS, isWhitish } from '../scene';
 import { ICON_PATHS } from '../../ui/icons';
 import { msg, t } from '../../i18n';
 
@@ -21,39 +21,48 @@ export interface PaletteItem {
 
 export const COMPLEXITY_ORDER: Record<Complexity, number> = { basic: 0, intermediate: 1, advanced: 2 };
 
-/** Lo que siempre está a mano en la barra inferior. */
 /**
- * Barra de fichas, en este orden: jugadores rojo y azul y balón; lápiz y
- * flechas (pase, conducción, carrera); portero, cono y portería; y «Más».
+ * Barra de fichas, en este orden: jugadores (rojo, azul, comodín amarillo y
+ * portero, juntos); balón, lápiz y «Flechas» (que despliega pase, conducción,
+ * carrera y tiro); cono y portería; y «Más».
+ *
+ * «Portero» pone el del equipo rojo y, si ya lo hay, el del azul. Las fichas
+ * de equipo cambian de color dejándolas pulsadas.
  */
 export const MAIN_BAR: PaletteItem[][] = [
   [
     { key: 'player:A', label: msg('Jugador'), place: 'player:A', level: 'basic' },
     { key: 'player:B', label: msg('Rival'), place: 'player:B', level: 'basic' },
+    { key: 'player:C', label: msg('Comodín'), place: 'player:C', level: 'basic' },
+    { key: 'gk', label: msg('Portero'), place: 'gk:A', level: 'basic' },
+  ],
+  [
     { key: 'ball', label: msg('Balón'), place: 'ball', level: 'basic' },
-  ],
-  [
     { key: 'draw', label: msg('Lápiz'), tool: 'draw', level: 'basic' },
-    { key: 'line:pass', label: msg('Pase'), tool: 'line:pass', level: 'basic' },
-    { key: 'line:dribble', label: msg('Conducción'), tool: 'line:dribble', level: 'basic' },
-    { key: 'line:run', label: msg('Carrera'), tool: 'line:run', level: 'basic' },
+    { key: 'arrows', label: msg('Flechas'), level: 'basic' },
   ],
   [
-    { key: 'gk:A', label: msg('Portero'), place: 'gk:A', level: 'basic' },
     { key: 'eq:cone', label: msg('Cono'), place: 'eq:cone', level: 'basic' },
     { key: 'eq:minigoal', label: msg('Portería'), place: 'eq:minigoal', level: 'basic' },
   ],
 ];
 
+/** Flechas de acción: se despliegan con «Flechas». Con movimiento, mueven las fichas. */
+export const ACTION_BAR: PaletteItem[] = [
+  { key: 'line:pass', label: msg('Pase'), tool: 'line:pass', level: 'basic' },
+  { key: 'line:dribble', label: msg('Conducción'), tool: 'line:dribble', level: 'basic' },
+  { key: 'line:run', label: msg('Carrera'), tool: 'line:run', level: 'basic' },
+  { key: 'line:shot', label: msg('Tiro'), tool: 'line:shot', level: 'basic' },
+];
+
+/** Portero que añade «Portero»: el del rojo y, si ya está, el del azul. */
+export function nextKeeper(objects: { type: string; goalkeeper?: boolean; team?: TeamSide }[]): PlaceKind {
+  const has = (tm: TeamSide) => objects.some((o) => o.type === 'player' && o.goalkeeper && o.team === tm);
+  return !has('A') ? 'gk:A' : !has('B') ? 'gk:B' : 'gk:A';
+}
+
 /** El resto, agrupado en la hoja «Más». */
 export const MORE_GROUPS: { title: string; items: PaletteItem[] }[] = [
-  {
-    title: msg('Jugadores'),
-    items: [
-      { key: 'gk:B', label: msg('Portero rival'), place: 'gk:B', level: 'basic' },
-      { key: 'player:C', label: msg('Comodín'), place: 'player:C', level: 'basic' },
-    ],
-  },
   {
     title: msg('Material'),
     items: [
@@ -70,7 +79,6 @@ export const MORE_GROUPS: { title: string; items: PaletteItem[] }[] = [
     title: msg('Flechas'),
     items: [
       { key: 'line:unmark', label: msg('Desmarque'), tool: 'line:unmark', level: 'basic' },
-      { key: 'line:shot', label: msg('Tiro'), tool: 'line:shot', level: 'basic' },
       { key: 'line:press', label: msg('Presión'), tool: 'line:press', level: 'intermediate' },
       { key: 'line:defensive', label: msg('Defensa'), tool: 'line:defensive', level: 'advanced' },
       { key: 'line:reference', label: msg('Línea'), tool: 'line:reference', level: 'intermediate' },
@@ -99,8 +107,8 @@ export const LINE_CHOICES: { kind: LineKind; label: string; level: Complexity }[
 ];
 
 export const DRAW_HINTS: Record<string, string> = {
-  pass: msg('Arrastra desde quien pasa hasta quien recibe'),
-  dribble: msg('Arrastra desde el jugador hasta donde conduce'),
+  pass: msg('Arrastra desde quien tiene el balón hasta quien lo recibe'),
+  dribble: msg('Arrastra desde el jugador con balón hasta donde lo lleva'),
   run: msg('Arrastra desde el jugador hasta donde corre'),
   unmark: msg('Arrastra desde el jugador hasta el hueco'),
   shot: msg('Arrastra desde quien tira hasta la portería'),
@@ -110,27 +118,74 @@ export const DRAW_HINTS: Record<string, string> = {
   draw: msg('Dibuja con el dedo: puedes hacer varios trazos'),
 };
 
+/** Colores para los equipos (se eligen dejando pulsada su ficha en la barra). */
+export const TEAM_COLOR_CHOICES: { color: string; name: string }[] = [
+  { color: '#dc2626', name: msg('Rojo') },
+  { color: '#2563eb', name: msg('Azul') },
+  { color: '#facc15', name: msg('Amarillo') },
+  { color: '#16a34a', name: msg('Verde') },
+  { color: '#f97316', name: msg('Naranja') },
+  { color: '#7c3aed', name: msg('Morado') },
+  { color: '#38bdf8', name: msg('Celeste') },
+  { color: '#ec4899', name: msg('Rosa') },
+  { color: '#f8fafc', name: msg('Blanco') },
+  { color: '#111827', name: msg('Negro') },
+];
+
 const NAMED: Record<string, string> = {
-  '#dc2626': msg('Rojo'),
-  '#2563eb': msg('Azul'),
+  ...Object.fromEntries(TEAM_COLOR_CHOICES.map((c) => [c.color, c.name])),
+  // Amarillo de las pizarras anteriores.
   '#f59e0b': msg('Amarillo'),
 };
 
+/** Nombre de un color de equipo (o null si no es uno de los de la lista). */
+export function colorName(color: string): string | null {
+  const n = NAMED[color?.toLowerCase()];
+  return n ? t(n) : null;
+}
+
 /** Nombre visible de un equipo: su color si es uno de los de serie. */
 export function teamName(team: TeamSide, colors: Record<TeamSide, string> = DEFAULT_TEAM_COLORS): string {
-  const named = NAMED[colors[team]?.toLowerCase()];
-  if (named) return t(named);
-  return team === 'C' ? t('Comodín') : t('Equipo {team}', { team });
+  return colorName(colors[team]) ?? (team === 'C' ? t('Comodín') : t('Equipo {team}', { team }));
 }
 
 // ---------------------------------------------------------------------------
 // Miniaturas
 // ---------------------------------------------------------------------------
 
-function Token({ color, gk }: { color: string; gk?: boolean }) {
+/** Ficha de jugador como en el campo: rojo lleno, rival en blanco con aro, comodín cuadrado. */
+function Token({ color, team, gk }: { color: string; team: TeamSide; gk?: boolean }) {
+  const ring = team === 'B' && !isWhitish(color);
+  const edge = isWhitish(color) ? 'rgba(17,24,39,0.8)' : '#fff';
   // El portero es un hexágono: se distingue a simple vista de los jugadores de campo.
-  if (gk) return <polygon points="20,6 32.1,13 32.1,27 20,34 7.9,27 7.9,13" fill={color} stroke="#fff" strokeWidth="2.2" strokeLinejoin="round" />;
-  return <circle cx="20" cy="20" r="12" fill={color} stroke="#fff" strokeWidth="2.2" />;
+  if (gk)
+    return (
+      <polygon
+        points="20,6 32.1,13 32.1,27 20,34 7.9,27 7.9,13"
+        fill={ring ? '#fff' : color}
+        stroke={ring ? color : edge}
+        strokeWidth={ring ? 3.2 : 2.2}
+        strokeLinejoin="round"
+      />
+    );
+  if (ring) return <circle cx="20" cy="20" r="11" fill="#fff" stroke={color} strokeWidth="3.6" />;
+  if (team === 'C') return <rect x="8.5" y="8.5" width="23" height="23" rx="5" fill={color} stroke={edge} strokeWidth="2.2" />;
+  return <circle cx="20" cy="20" r="12" fill={color} stroke={edge} strokeWidth="2.2" />;
+}
+
+/** Tres flechas (pase, conducción y carrera): el botón que las despliega. */
+function Arrows() {
+  const head = (y: number) => <path d={`M31 ${y} l-5 -3.6 m5 3.6 l-5 3.6`} stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" />;
+  return (
+    <>
+      <path d="M8 11 H30" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      {head(11)}
+      <path d="M8 20 q2.5 -4 5 0 t5 0 t5 0 t6 0" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      {head(20)}
+      <path d="M8 29 H30" stroke="currentColor" strokeWidth="2.4" strokeDasharray="4 3.5" strokeLinecap="round" />
+      {head(29)}
+    </>
+  );
 }
 
 function Arrow({ kind }: { kind: LineKind }) {
@@ -177,8 +232,9 @@ export function PaletteIcon({ item, colors, size = 34 }: { item: PaletteItem; co
   const c = colors ?? DEFAULT_TEAM_COLORS;
   let body: React.ReactNode = null;
   const k = item.place ?? item.tool ?? '';
-  if (k.startsWith('player:')) body = <Token color={c[k.slice(7) as TeamSide]} />;
-  else if (k.startsWith('gk:')) body = <Token color={c[k.slice(3) as TeamSide]} gk />;
+  if (k.startsWith('player:')) body = <Token color={c[k.slice(7) as TeamSide]} team={k.slice(7) as TeamSide} />;
+  else if (k.startsWith('gk:')) body = <Token color={c[k.slice(3) as TeamSide]} team={k.slice(3) as TeamSide} gk />;
+  else if (item.key === 'arrows') body = <Arrows />;
   else if (k === 'ball')
     body = (
       <>

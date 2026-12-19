@@ -56,6 +56,17 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
   momento: se ven en él y durante el paso al siguiente, y se apagan al final de
   ese paso. Así una pizarra antigua en la que la flecha se copiaba a los
   momentos siguientes se ve bien sin migrar datos.
+- **Flechas que mueven** (`src/board/actions.ts`): en una pizarra con
+  movimiento, una flecha de acción dibujada en el momento i deja hecho su
+  movimiento en el i+1 (posiciones clave normales, así que reproducir,
+  exportar e imprimir no cambian) y guarda en `drives` qué fichas mueve. Con
+  eso, borrarla deshace su movimiento y cambiarla lo recalcula. El momento se
+  elige solo: si la flecha sale de quien recibe el balón en ese momento o de
+  alguien que ya se mueve en él, la jugada sigue en el siguiente; si no,
+  ocurre a la vez que las demás. Así se crea una jugada sin pensar en
+  momentos, y quien prefiera colocar las fichas a mano en cada momento puede
+  seguir haciéndolo. Las flechas de las pizarras estáticas no llevan `drives`:
+  solo se dibujan.
 - Konva o Fabric habrían resuelto el dibujo, pero no la animación por momentos,
   las dos salidas (Canvas y SVG) ni la exportación de vídeo fotograma a
   fotograma, y habrían añadido una dependencia grande.
@@ -76,8 +87,9 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
 ## Pruebas
 
 - **Vitest** para el dominio (recurrencia y cambios de pauta), el motor de
-  pizarra, los ejercicios predefinidos y la capa de datos (sobre IndexedDB
-  simulado).
+  pizarra (también las flechas que mueven fichas: pase, conducción, carrera,
+  encadenados, pase al hueco, borrar y recalcular), los ejercicios
+  predefinidos y la capa de datos (sobre IndexedDB simulado).
 - Reglas de Firestore con `@firebase/rules-unit-testing` contra el emulador.
 - Recorridos de extremo a extremo con Playwright durante el desarrollo, en modo
   local y con dos usuarios contra los emuladores de Auth y Firestore.

@@ -82,6 +82,12 @@ export function moveFrom(base: BoardDoc, ids: string[], d: Pt, frameIndex: numbe
 export function deleteObjects(doc: BoardDoc, ids: string[]): BoardDoc {
   const set = new Set(ids);
   const st = frameState(0);
+  // Al quitar una flecha de movimiento se deshace el movimiento que hacía.
+  for (const o of doc.objects) {
+    if (!set.has(o.id) || o.type !== 'line' || !o.drives?.length) continue;
+    const fi = firstFrameIndex(o, doc.frames);
+    if (fi >= 0 && fi + 1 < doc.frames.length) doc = clearKeyframe(doc, o.drives.filter((id) => !set.has(id)), fi + 1);
+  }
   const objects = doc.objects
     .filter((o) => !set.has(o.id))
     .map((o) => {
@@ -135,6 +141,8 @@ export function cloneObjects(src: BoardObject[], offset: Pt): { objects: BoardOb
           from: shiftAnchor(o.from),
           to: shiftAnchor(o.to),
           control: o.control ? { x: o.control.x + offset.x, y: o.control.y + offset.y } : undefined,
+          // La copia de una flecha solo se dibuja: el movimiento es de la original.
+          drives: undefined,
         };
     }
     return base as BoardObject;
@@ -241,6 +249,9 @@ export function keepOnlyFrame(doc: BoardDoc, index: number): BoardDoc {
     .filter((o) => inFrame(o, doc.frames, index))
     .map((o): BoardObject => {
       let out: BoardObject = { ...o, frames: undefined };
+      // En una imagen fija las flechas solo se dibujan (al volver a «con
+      // movimiento» se convierten otra vez en movimiento).
+      if (out.type === 'line') out = { ...out, drives: undefined };
       if (isPlaced(o)) {
         const p = posAtFrame(o, doc.frames, index);
         out = { ...out, x: p.x, y: p.y, kf: undefined } as BoardObject;

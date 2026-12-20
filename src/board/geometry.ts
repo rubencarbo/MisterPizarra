@@ -367,6 +367,206 @@ export function smoothStroke(points: number[], minDist: number): number[] {
   return cur.flatMap((p) => [round2(p.x), round2(p.y)]);
 }
 
+// ---------------------------------------------------------------- lápiz
+
+const toPts = (flat: number[]): Pt[] => {
+  const out: Pt[] = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) out.push({ x: flat[i], y: flat[i + 1] });
+  return out;
+};
+const flatOf = (pts: Pt[]) => pts.flatMap((p) => [round2(p.x), round2(p.y)]);
+const pathLen = (pts: Pt[]) => pts.reduce((l, p, i) => (i ? l + dist(pts[i - 1], p) : 0), 0);
+
+/** Distancia de un punto al segmento ab. */
+function segDist(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  if (!l2) return dist(p, a);
+  const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - (a.x + k * dx), p.y - (a.y + k * dy));
+}
+
+/** Puntos a la misma distancia unos de otros a lo largo del trazo. */
+function resample(pts: Pt[], step: number): Pt[] {
+  const out: Pt[] = [pts[0]];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const d = dist(a, b);
+    if (!d) continue;
+    let t = step - carry;
+    while (t <= d) {
+      out.push({ x: a.x + ((b.x - a.x) * t) / d, y: a.y + ((b.y - a.y) * t) / d });
+      t += step;
+    }
+    carry = d - (t - step);
+  }
+  const last = pts[pts.length - 1];
+  if (dist(out[out.length - 1], last) > step * 0.3) out.push(last);
+  else out[out.length - 1] = last;
+  return out;
+}
+
+/** Media móvil (los extremos no se mueven): quita el temblor del pulso. */
+function steady(pts: Pt[], k: number, closed = false): Pt[] {
+  const n = pts.length;
+  return pts.map((p, i) => {
+    if (!closed && (i === 0 || i === n - 1)) return p;
+    let x = 0;
+    let y = 0;
+    let w = 0;
+    for (let j = -k; j <= k; j++) {
+      let q = i + j;
+      if (closed) q = (q + n) % n;
+      else if (q < 0 || q >= n) continue;
+      const f = k + 1 - Math.abs(j);
+      x += pts[q].x * f;
+      y += pts[q].y * f;
+      w += f;
+    }
+    return { x: x / w, y: y / w };
+  });
+}
+
+/** Ramer–Douglas–Peucker: deja solo los puntos que dan forma al trazo. */
+function simplify(pts: Pt[], eps: number): Pt[] {
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [i0, i1] = stack.pop()!;
+    let best = -1;
+    let far = eps;
+    for (let i = i0 + 1; i < i1; i++) {
+      const d = segDist(pts[i], pts[i0], pts[i1]);
+      if (d > far) {
+        far = d;
+        best = i;
+      }
+    }
+    if (best >= 0) {
+      keep[best] = 1;
+      stack.push([i0, best], [best, i1]);
+    }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+
+/** Curva suave (Catmull-Rom centrípeta) que pasa por los puntos. */
+function spline(pts: Pt[], per: number): Pt[] {
+  if (pts.length < 3) return pts;
+  const out: Pt[] = [pts[0]];
+  const P = [pts[0], ...pts, pts[pts.length - 1]];
+  const tj = (a: Pt, b: Pt) => Math.sqrt(Math.max(1e-6, dist(a, b)));
+  for (let i = 1; i < P.length - 2; i++) {
+    const [p0, p1, p2, p3] = [P[i - 1], P[i], P[i + 1], P[i + 2]];
+    const t1 = tj(p0, p1);
+    const t2 = t1 + tj(p1, p2);
+    const t3 = t2 + tj(p2, p3);
+    for (let s = 1; s <= per; s++) {
+      const t = t1 + ((t2 - t1) * s) / per;
+      const lerp = (a: Pt, b: Pt, ta: number, tb: number) => ({ x: ((tb - t) * a.x + (t - ta) * b.x) / (tb - ta), y: ((tb - t) * a.y + (t - ta) * b.y) / (tb - ta) });
+      const a1 = lerp(p0, p1, 0, t1);
+      const a2 = lerp(p1, p2, t1, t2);
+      const a3 = lerp(p2, p3, t2, t3);
+      const b1 = lerp(a1, a2, 0, t2);
+      const b2 = lerp(a2, a3, t1, t3);
+      out.push(lerp(b1, b2, t1, t2));
+    }
+  }
+  return out;
+}
+
+/** Giro (grados) en el vértice b del camino a→b→c. */
+function turn(a: Pt, b: Pt, c: Pt): number {
+  const u = Math.atan2(b.y - a.y, b.x - a.x);
+  const v = Math.atan2(c.y - b.y, c.x - b.x);
+  return Math.abs(normAngle(((v - u) * 180) / Math.PI));
+}
+
+/** Si el trazo cerrado es casi una elipse, la elipse limpia (si no, null). */
+function asEllipse(pts: Pt[]): Pt[] | null {
+  const n = pts.length;
+  const cx = pts.reduce((s, p) => s + p.x, 0) / n;
+  const cy = pts.reduce((s, p) => s + p.y, 0) / n;
+  let sxx = 0;
+  let syy = 0;
+  let sxy = 0;
+  for (const p of pts) {
+    sxx += (p.x - cx) ** 2;
+    syy += (p.y - cy) ** 2;
+    sxy += (p.x - cx) * (p.y - cy);
+  }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  const uv = pts.map((p) => ({ u: (p.x - cx) * c + (p.y - cy) * s, v: -(p.x - cx) * s + (p.y - cy) * c }));
+  const rx = (Math.max(...uv.map((q) => q.u)) - Math.min(...uv.map((q) => q.u))) / 2;
+  const ry = (Math.max(...uv.map((q) => q.v)) - Math.min(...uv.map((q) => q.v))) / 2;
+  if (rx < 1e-3 || ry < 1e-3 || Math.min(rx, ry) / Math.max(rx, ry) < 0.2) return null;
+  const err = uv.reduce((e, q) => e + Math.abs(Math.hypot(q.u / rx, q.v / ry) - 1), 0) / n;
+  if (err > 0.13) return null;
+  // Casi redonda: un círculo.
+  const round = Math.min(rx, ry) / Math.max(rx, ry) > 0.85;
+  const RX = round ? (rx + ry) / 2 : rx;
+  const RY = round ? (rx + ry) / 2 : ry;
+  const out: Pt[] = [];
+  const N = 64;
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const u = Math.cos(a) * RX;
+    const v = Math.sin(a) * RY;
+    out.push({ x: cx + u * c - v * s, y: cy + u * s + v * c });
+  }
+  return out;
+}
+
+/**
+ * Pone bonito un trazo a mano alzada, sin pedir buen pulso:
+ * - casi recto → una recta limpia;
+ * - cerrado y casi redondo → un círculo o una elipse;
+ * - lo demás → una curva suave que respeta las esquinas (una «V», una «L»…).
+ * `tol` es la tolerancia en metros (unos pocos píxeles de pantalla).
+ */
+export function beautifyStroke(points: number[], tol: number): number[] {
+  let pts = toPts(points);
+  if (pts.length < 2) return points;
+  const len = pathLen(pts);
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  if (len < tol * 4) return flatOf([a, b]);
+  pts = resample(pts, tol);
+  // Recta: sin el temblor, el trazo apenas se separa de la línea entre los extremos.
+  const chord = dist(a, b);
+  const calm = steady(steady(pts, 3), 3);
+  const calmLen = pathLen(calm);
+  const dev = Math.max(...calm.map((p) => segDist(p, a, b)));
+  if (chord > calmLen * 0.9 && dev < Math.max(tol * 2.5, calmLen * 0.05)) return flatOf([a, b]);
+  // Cerrado: círculo o elipse si se parece.
+  const closed = chord < Math.max(tol * 5, len * 0.12) && len > tol * 14;
+  if (closed) {
+    const e = asEllipse(steady(pts, 2, true));
+    if (e) return flatOf(e);
+  }
+  // Curva: sin temblor, solo los puntos que dan forma y una curva suave entre esquinas.
+  const smooth = steady(steady(pts, 2), 2);
+  const key = simplify(smooth, tol * 1.2);
+  const out: Pt[] = [key[0]];
+  let start = 0;
+  for (let i = 1; i < key.length; i++) {
+    const corner = i === key.length - 1 || turn(key[i - 1], key[i], key[i + 1]) > 55;
+    if (!corner) continue;
+    const part = key.slice(start, i + 1);
+    out.push(...(part.length < 3 ? part.slice(1) : spline(part, 6).slice(1)));
+    start = i;
+  }
+  if (closed) out[out.length - 1] = out[0];
+  return flatOf(out);
+}
+
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }

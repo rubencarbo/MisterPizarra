@@ -6,11 +6,13 @@
  *   coherente del campo (rojos en su campo, azules en el contrario, balón al
  *   centro…); también se puede arrastrar hasta su sitio. Se mueven pulsando y
  *   arrastrando, y las flechas se dibujan eligiendo el tipo y arrastrando.
- * - Un toque selecciona; dos toques abren encima una barra con sus opciones.
+ * - Un toque selecciona; dejarla pulsada (o clic derecho) abre encima una
+ *   barra con sus opciones.
  * - Arriba a la izquierda, un botón gira el campo (horizontal / vertical) y,
  *   debajo, otro pasa a la vista 3D (en 3D, girar mueve la cámara). El 3D es
  *   solo para ver y reproducir: al editar se vuelve al plano.
- * - Los avisos van en una franja entre el campo y la barra, nunca encima.
+ * - Sin textos fijos de ayuda: solo avisos breves que se van solos (arriba
+ *   del campo, sin tapar los toques).
  *
  * Lo usan la app (editor de pizarras) y la demostración publicada.
  */
@@ -19,7 +21,7 @@ import { createPortal } from 'react-dom';
 import type { BoardDoc, BoardObject, EquipmentObj, LineObj, PitchSettings, PlayerObj, Pt, TeamSide, TextObj } from '../model';
 import { BoardView, type ActionInfo, type PlaceKind, type Tool } from '../view';
 import { clearKeyframe, groupObjects, reorder, ungroupObjects } from '../ops';
-import { DEFAULT_TEAM_COLORS, LINE_KIND_DEFAULTS } from '../scene';
+import { DEFAULT_TEAM_COLORS, LINE_KIND_DEFAULTS, isLightColor } from '../scene';
 import { savePreferredTeamColors } from '../factory';
 import { VIEW_LABELS } from '../geometry';
 import type { Complexity } from '../../domain/types';
@@ -34,7 +36,9 @@ import {
   MORE_GROUPS,
   PaletteIcon,
   TEAM_COLOR_CHOICES,
+  TEAM_STRIPE_CHOICES,
   nextKeeper,
+  swatchBg,
   teamName,
   type PaletteItem,
 } from './palette';
@@ -59,17 +63,15 @@ export interface BoardStudioProps {
   className?: string;
 }
 
-/** Los avisos («toca dos veces…», «para moverlo…») se muestran pocas veces: luego ya se sabe. */
+/** «Déjala pulsada para ver sus opciones» se dice una sola vez: luego ya se sabe. */
 let menuHints = 0;
-let addHints = 0;
 /** La fila de flechas sigue abierta (o cerrada) como la dejó el usuario. */
 let arrowsOpenPref = false;
 const finePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
 
-/** Texto de ayuda mientras hay una herramienta elegida. */
+/** Cómo se usa una herramienta de «Más» (se dice al elegirla). */
 function armedHint(tool: Tool): string {
   if (tool.startsWith('line:')) return DRAW_HINTS[tool.slice(5)] ?? msg('Arrastra sobre el campo');
-  if (tool === 'draw') return DRAW_HINTS.draw;
   if (tool === 'zone:rect' || tool === 'zone:ellipse') return msg('Arrastra sobre el campo para marcar la zona');
   if (tool === 'text') return msg('Toca donde quieras escribir');
   if (tool === 'erase') return msg('Toca lo que quieras borrar');
@@ -114,13 +116,13 @@ export function BoardStudio({
     window.clearTimeout(flashTimer.current);
     if (text) flashTimer.current = window.setTimeout(() => setFlash(null), text.length > 60 ? 4200 : 2600);
   };
-  // Toque sobre una ficha: se selecciona; la primera vez se explica el doble toque.
+  // Toque sobre una ficha: se selecciona; la primera vez se dice cómo ver sus opciones.
   const onTap = useRef((_id: string, _menu: boolean) => {});
   onTap.current = (_id, menu) => {
     if (menu) return say(null);
-    if (menuHints >= 2) return;
+    if (menuHints >= 1) return;
     menuHints++;
-    say(finePointer() ? t('Haz doble clic para ver sus opciones') : t('Toca dos veces para ver sus opciones'));
+    say(finePointer() ? t('Déjala pulsada (o clic derecho) para ver sus opciones') : t('Déjala pulsada para ver sus opciones'));
   };
 
   // Lo que ha hecho una flecha de movimiento, explicado en una frase.
@@ -130,7 +132,6 @@ export function BoardStudio({
     if (info.noBall) say(ball ? t('Pon el balón junto a quien pasa para que se mueva') : t('Sin balón cerca: solo se mueve el jugador'));
     else if (!info.moved) say(t('Empieza la flecha encima de un jugador para moverlo'));
     else if (info.advanced) say(t('Momento {n}: la jugada sigue desde aquí', { n: info.frame + 1 }));
-    else say(t('Hecho: pulsa ▶ para verlo, o dibuja otra flecha a la vez'));
   };
 
   useEffect(() => {
@@ -213,14 +214,17 @@ export function BoardStudio({
 
   const v = view;
   const doc = v?.doc ?? initial;
-  const empty = doc.objects.length === 0;
-  const armed = v && v.tool !== 'select' ? v.tool : null;
 
   const arm = (tool: Tool) => {
     if (!v) return;
     v.pause();
     v.setTool(v.tool === tool ? 'select' : tool);
     setSheet(null);
+  };
+  // Lo que se elige en «Más» dice en una frase cómo se usa.
+  const armFromMore = (tool: Tool) => {
+    arm(tool);
+    if (v?.tool === tool) say(t(armedHint(tool)));
   };
 
   // Dejar pulsada una ficha de equipo abre sus colores, encima de la barra.
@@ -250,22 +254,13 @@ export function BoardStudio({
     if (!v) return;
     const open = !arrowsOpen;
     setArrowsOpen(open);
-    if (!open) {
-      if (v.tool.startsWith('line:')) v.setTool('select');
-      return;
-    }
-    if (doc.frames.length > 1) say(t('Elige una flecha y arrástrala desde un jugador: la ficha se moverá'));
-    else if (doc.objects.length) say(t('En una pizarra estática las flechas solo se dibujan. Con movimiento, mueven las fichas'));
+    if (!open && v.tool.startsWith('line:')) v.setTool('select');
   };
 
   const place = (kind: PlaceKind, at?: Pt) => {
     if (!v) return;
     v.addAt(kind, at);
     setSheet(null);
-    if (!at && kind !== 'text' && addHints < 2) {
-      addHints++;
-      say(t('Para moverlo, púlsalo y arrástralo'));
-    }
   };
 
   return (
@@ -292,6 +287,10 @@ export function BoardStudio({
 
       <div className="st-stage">
         <div ref={hostRef} className="st-board" />
+        {/* Avisos breves: arriba del campo, se van solos y no tapan los toques. */}
+        <div className={'st-toast' + (flash ? ' on' : '')} role="status" aria-live="polite">
+          {flash}
+        </div>
         {v && editing && !v.playing && (v.menuOpen || labelEdit) && (
           <ContextBar v={v} level={level} labelEdit={labelEdit} setLabelEdit={setLabelEdit} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} />
         )}
@@ -304,26 +303,12 @@ export function BoardStudio({
         {v && <ZoomControls v={v} />}
         {sheet === 'pitch' && v && <PitchSheet v={v} onClose={() => setSheet(null)} />}
         {sheet === 'more' && v && (
-          <MoreSheet level={level} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={(k) => place(k)} onArm={arm} onClose={() => setSheet(null)} />
+          <MoreSheet level={level} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={(k) => place(k)} onArm={armFromMore} onClose={() => setSheet(null)} />
         )}
       </div>
 
       {/* Momentos justo debajo del campo (al editar, encima de la barra de fichas). */}
       {v && <Timeline v={v} editing={editing} animation={animation} say={say} onAnimated={() => setArrowsOpen(true)} />}
-
-      {editing && v && (
-        // Avisos fuera del campo: no tapan nada al colocar las fichas.
-        <div className={'st-hint' + (armed && armed !== 'pan' ? ' armed' : '')} role="status" aria-live="polite">
-          {armed && armed !== 'pan' ? (
-            <>
-              <span>{t(armedHint(armed))}</span>
-              <button onClick={() => v.setTool('select')}>{armed === 'draw' ? t('Terminar') : t('Cancelar')}</button>
-            </>
-          ) : (
-            <span>{flash ?? (empty ? t('Toca una ficha de abajo para añadirla, o arrástrala a su sitio') : finePointer() ? t('Arrastra las fichas para moverlas; doble clic en una, sus opciones') : t('Pulsa y arrastra las fichas para moverlas; dos toques en una, sus opciones'))}</span>
-          )}
-        </div>
-      )}
 
       {editing && v && arrowsOpen && (
         // Flechas desplegadas, justo encima de la barra: un toque elige la flecha.
@@ -368,10 +353,12 @@ export function BoardStudio({
                     </span>
                   </button>
                 );
+              // El lápiz sigue activo para varios trazos: su botón pasa a «Terminar».
+              const drawing = it.tool === 'draw' && v.tool === 'draw';
               return (
                 <button key={it.key} className={'st-tile' + (v.tool === it.tool ? ' on' : '')} aria-pressed={v.tool === it.tool} onClick={() => arm(it.tool!)}>
-                  <PaletteIcon item={it} />
-                  <span>{t(it.label)}</span>
+                  {drawing ? <Icon name="check" size={26} /> : <PaletteIcon item={it} />}
+                  <span>{drawing ? t('Terminar') : t(it.label)}</span>
                 </button>
               );
             }),
@@ -429,24 +416,32 @@ function TeamColorPicker({
           <Icon name="x" size={18} />
         </button>
       </div>
-      <div className="st-picker-grid">
-        {TEAM_COLOR_CHOICES.map((c) => {
-          const on = c.color.toLowerCase() === current?.toLowerCase();
-          return (
-            <button
-              key={c.color}
-              className={'st-sw' + (on ? ' on' : '')}
-              style={{ background: c.color }}
-              onClick={() => onPick(c.color)}
-              aria-label={t(c.name)}
-              aria-pressed={on}
-              title={t(c.name)}
-            >
-              {on && <Icon name="check" size={18} />}
-            </button>
-          );
-        })}
-      </div>
+      {[
+        [t('Lisos'), TEAM_COLOR_CHOICES],
+        [t('A rayas'), TEAM_STRIPE_CHOICES],
+      ].map(([label, list]) => (
+        <div key={label as string}>
+          <div className="st-picker-sub">{label as string}</div>
+          <div className="st-picker-grid">
+            {(list as typeof TEAM_COLOR_CHOICES).map((c) => {
+              const on = c.color.toLowerCase() === current?.toLowerCase();
+              return (
+                <button
+                  key={c.color}
+                  className={'st-sw' + (on ? ' on' : '')}
+                  style={{ background: swatchBg(c.color), color: isLightColor(c.color) && !c.color.includes('|') ? '#111827' : '#ffffff' }}
+                  onClick={() => onPick(c.color)}
+                  aria-label={t(c.name)}
+                  aria-pressed={on}
+                  title={t(c.name)}
+                >
+                  {on && <Icon name="check" size={18} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
       <p className="st-picker-note">{t('Se queda como color por defecto en tus pizarras nuevas')}</p>
     </div>
   );
@@ -640,7 +635,7 @@ function ContextBar({
   const ref = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<'kind' | 'color' | 'more' | null>(null);
   const sel = v.selected;
-  const rect = v.busy ? null : v.selectionRect();
+  const rect = v.busy && !v.holding ? null : v.selectionRect();
   const key = v.selection.join(',');
 
   useEffect(() => setMenu(null), [key]);
@@ -736,7 +731,7 @@ function ContextBar({
               aria-label={teamName(tm, colors)}
               title={teamName(tm, colors)}
             >
-              <span className="st-dot" style={{ background: colors[tm] }} />
+              <span className="st-dot" style={{ background: swatchBg(colors[tm]) }} />
             </button>
           ))}
           {undoMove}
@@ -1052,7 +1047,7 @@ function Timeline({
     if (anim) return;
     const n = v.makeAnimated();
     onAnimated();
-    say(n ? t('Tus flechas ya mueven las fichas: pulsa ▶ para verlo') : t('Dibuja flechas desde los jugadores para moverlos, o toca el 2 y arrástralos'));
+    if (n) say(t('Tus flechas ya mueven las fichas: pulsa ▶ para verlo'));
   };
 
   const playBtn = (
@@ -1075,7 +1070,6 @@ function Timeline({
               <Icon name="play" size={14} /> {t('Con movimiento')}
             </button>
           </div>
-          <span className="st-muted st-kind-hint">{anim ? t('Cada flecha mueve su ficha') : t('Una sola imagen, sin animación')}</span>
         </div>
       )}
       {confirmStatic && (
@@ -1086,7 +1080,6 @@ function Timeline({
             onClick={() => {
               v.makeStatic();
               setConfirmStatic(false);
-              say(t('Pizarra estática'));
             }}
           >
             {t('Quitar')}
@@ -1133,10 +1126,7 @@ function Timeline({
           {editing && animation && (
             <button
               className="st-frame add"
-              onClick={() => {
-                v.addFrame();
-                say(t('Momento {n}: mueve las fichas a su nueva posición', { n: v.frameIndex + 1 }));
-              }}
+              onClick={() => v.addFrame()}
               title={t('Añadir un momento después del actual')}
               aria-label={t('Añadir un momento después del actual')}
             >

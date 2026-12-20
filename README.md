@@ -28,9 +28,11 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   en el contrario, balón al centro, conos en cuadrado, porterías en los
   extremos…) sin taparse con otras; también se puede arrastrar hasta su sitio.
   Para mover una ficha se pulsa sobre ella y se arrastra.
-- **Un toque selecciona, dos toques abren sus opciones**: con doble toque (o
-  doble clic) aparece encima una barra pequeña con lo único que se puede hacer
-  con ella (dorsal, color, duplicar, borrar…).
+- **Un toque selecciona; dejarla pulsada abre sus opciones**: al mantener el
+  dedo (o el ratón) medio segundo sobre una ficha, sin moverla, aparece encima
+  una barra pequeña con lo único que se puede hacer con ella (dorsal, color,
+  duplicar, borrar…); con ratón también sirve el clic derecho. Si después de
+  mantenerla se arrastra, la barra se cierra y la ficha se mueve.
 - **Girar el campo**: el botón de arriba a la izquierda lo gira de 90° en 90°
   (horizontal o vertical, hacia un lado o el otro); las fichas y los textos
   siguen de pie.
@@ -41,27 +43,38 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   las porterías, red. En 3D el botón de girar mueve la cámara alrededor del
   campo, también de 90° en 90° (siempre en diagonal). Es para ver, reproducir y exportar (imagen y
   vídeo): al pulsar «Editar» la pizarra pasa al plano (2D) y, con «Listo»,
-  vuelve el 3D.
+  vuelve el 3D. La cámara se acerca a la zona de la acción (el balón y los
+  jugadores que tiene cerca, en toda la jugada) y las fichas son algo más
+  pequeñas que en el plano, para que no se amontonen; el botón de encuadre
+  enseña el campo entero.
 - **Porteros con otra forma**: el portero es un hexágono (en 3D, un prisma
   hexagonal) para distinguirlo de los jugadores de su equipo.
-- **Avisos fuera del campo**: las explicaciones («toca una ficha de abajo…»,
-  «para moverlo…», la herramienta elegida y su botón «Terminar»/«Cancelar»)
-  salen en una franja entre el campo y la barra de fichas, nunca encima del
-  campo.
+- **Pocos avisos**: no hay líneas de explicación fijas (ni junto a
+  «Estática | Con movimiento» ni bajo los momentos). Solo cuando hace falta
+  (una flecha que no sale de un jugador, el primer toque a una ficha, una
+  herramienta de «Más») sale un aviso breve en una burbuja arriba del campo,
+  que no se puede tocar ni tapa las fichas y se va solo.
 - **Barra de fichas**: jugadores (rojo, azul, comodín amarillo y portero,
   juntos); balón, lápiz y «Flechas»; cono, portería y «Más». En el móvil va
   en dos filas de cinco, todo a la vista sin desplazar la barra.
 - **Portero**: pone el del equipo rojo y, si ya está, el del azul (la ficha de
   la barra muestra cuál toca).
 - **Colores de los equipos**: dejando pulsada la ficha roja, azul o de
-  comodín (o con clic derecho) se despliegan diez colores. El elegido cambia
+  comodín (o con clic derecho) se despliegan diez colores lisos (el verde es
+  flúor, para que no se confunda con el césped) y diez camisetas a rayas
+  (azul y grana, blanco y azul, blanco y celeste, rojo y blanco, verde y
+  blanco, blanco y negro, rojo y negro, amarillo y negro, azul y amarillo,
+  morado y blanco), con las rayas también en 3D. El elegido cambia
   todo el equipo en la pizarra y queda como color por defecto en las pizarras
   nuevas del dispositivo. Si se elige el color del otro equipo, se
   intercambian. Con colores claros (blanco, amarillo, celeste) el dorsal se
   escribe en oscuro para que se lea.
 - **Lápiz**: sigue activo después de cada trazo para dibujar varios seguidos
   (por ejemplo, una flecha hecha con varias líneas) hasta pulsar «Terminar»
-  o volver a tocar «Lápiz».
+  (la ficha del lápiz pasa a llamarse así) o volver a tocar «Lápiz». El trazo
+  se arregla al soltar: sin temblor, una línea casi recta queda recta, un
+  círculo o un óvalo quedan redondos y cerrados, y las curvas quedan suaves
+  sin perder las esquinas que se han querido hacer.
 - **Flechas, plegadas**: «Flechas» despliega encima de la barra Pase,
   Conducción, Carrera y Tiro, y un «?» que lo explica en tres pasos con un
   ejemplo animado de cada una. El resto de flechas, material, zonas y texto
@@ -104,6 +117,32 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   (perspectiva), con una vista previa de cada opción. El archivo se genera en
   el propio dispositivo, se muestra y se descarga o se comparte. En la demo
   publicada como artefacto de Claude la descarga pide confirmación.
+- **Fichas de ejercicio sin rellenar de más**: en un ejercicio o una táctica
+  nuevos solo el nombre es obligatorio. El resto (objetivo, duración,
+  organización, variantes…) es opcional y se muestra según el nivel de detalle
+  elegido (básico, intermedio o avanzado). Lo que ya está dibujado no hace
+  falta escribirlo: el botón «Rellenar con lo que hay en el diagrama» pone los
+  participantes («4 vs 3 (con portero) + 1 comodín»), el espacio (el de la
+  zona marcada, p. ej. «20 × 15 m») y el material («1 balón, 4 conos»).
+
+### La demo (artefacto)
+
+La demo enseña la pizarra con tres ejercicios y tres tácticas de ejemplo y
+permite crear desde cero:
+
+- **Guardar**: guarda lo que se ve como táctica o jugada (con sus flechas y
+  momentos), como ejercicio o solo la formación (dónde está cada jugador, sin
+  flechas, para empezar otras jugadas). Solo se pide el nombre; «Añadir
+  detalles (opcional)» abre objetivo, duración (un toque: 10, 15, 20, 25 o
+  30 min) y participantes, espacio y material ya rellenados a partir del
+  dibujo. Lo guardado sale en la pestaña «Guardadas» (se abre, se cambia y se
+  vuelve a guardar o se borra, con confirmación). En el artefacto de Claude se
+  guarda en el espacio privado de cada persona; fuera de él, en el navegador.
+- **Vaciar / Restablecer con confirmación**: si hay cambios sin guardar, antes
+  se pregunta («Lo que no hayas guardado se perderá») y se ofrece «Guardar
+  antes». Si lo que se ve ya está guardado, no se pregunta.
+- **Explicaciones plegadas**: la explicación de cada ejercicio o táctica y
+  «Cómo se usa la pizarra» empiezan recogidas.
 
 La especificación funcional está en [`docs/especificacion-funcional.md`](docs/especificacion-funcional.md)
 y las decisiones técnicas en [`docs/decisiones-tecnicas.md`](docs/decisiones-tecnicas.md).

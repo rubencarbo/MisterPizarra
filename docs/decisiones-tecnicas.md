@@ -67,6 +67,30 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
   momentos, y quien prefiera colocar las fichas a mano en cada momento puede
   seguir haciéndolo. Las flechas de las pizarras estáticas no llevan `drives`:
   solo se dibujan.
+- **Lápiz «bonito»** (`beautifyStroke` en `src/board/geometry.ts`): al soltar,
+  el trazo se remuestrea a una distancia fija en pantalla y se decide qué
+  quería ser. Una recta (extremos casi a la distancia del recorrido, sin
+  contar el temblor, y poca desviación) queda en dos puntos; un trazo cerrado
+  que se ajusta a una elipse por componentes principales queda como elipse o
+  círculo cerrado; el resto se suaviza (media móvil), se simplifica
+  (Ramer–Douglas–Peucker) y se redibuja con splines Catmull-Rom centrípetas,
+  partiendo en las esquinas de más de 55° para no redondearlas. Todo es
+  geometría local, sin librerías.
+- **Menú de la ficha al dejarla pulsada** (480 ms sin moverse más de 8 px con
+  el dedo o 3 px con ratón; clic derecho con ratón). El doble toque se
+  descartó: en el móvil se confunde con el zoom del navegador y con dos toques
+  rápidos para seleccionar. Si tras mantenerla se arrastra, se cierra el menú y
+  se mueve la ficha.
+- **Camisetas a rayas**: el color de un equipo puede ser `"#base|#raya"`. La
+  escena genera la ficha lisa con el color base y encima dos franjas recortadas
+  a la forma (círculo, cuadrado o hexágono del portero); en 3D, las franjas se
+  giran para verse verticales en pantalla. Las pizarras guardadas con un color
+  liso siguen igual.
+- **Cámara 3D cerca de la acción** (`src/board/focus.ts`): se calcula el
+  rectángulo que ocupan el balón y los jugadores que tiene cerca en todos los
+  momentos (todos los jugadores si no hay balón), se proyecta con la
+  perspectiva y se amplía hasta 3× para que llene la pantalla. Las fichas en
+  3D son un 10–20 % más pequeñas que en el plano.
 - Konva o Fabric habrían resuelto el dibujo, pero no la animación por momentos,
   las dos salidas (Canvas y SVG) ni la exportación de vídeo fotograma a
   fotograma, y habrían añadido una dependencia grande.
@@ -88,7 +112,8 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
 
 - **Vitest** para el dominio (recurrencia y cambios de pauta), el motor de
   pizarra (también las flechas que mueven fichas: pase, conducción, carrera,
-  encadenados, pase al hueco, borrar y recalcular), los ejercicios
+  encadenados, pase al hueco, borrar y recalcular; el lápiz, la zona de la
+  acción en 3D, las camisetas a rayas y los datos que se sacan del dibujo), los ejercicios
   predefinidos y la capa de datos (sobre IndexedDB simulado).
 - Reglas de Firestore con `@firebase/rules-unit-testing` contra el emulador.
 - Recorridos de extremo a extremo con Playwright durante el desarrollo, en modo

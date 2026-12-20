@@ -5,6 +5,7 @@ import { COMPLEXITY_LABELS, COMPLEXITY_RANK, EXERCISE_FIELDS } from '../../domai
 import { capitalize, longDate, todayISO } from '../../domain/dates';
 import { newBoard } from '../../board/factory';
 import { boardToSVG } from '../../board/render-svg';
+import { boardFacts } from '../../board/facts';
 import { useDocument } from '../../data/hooks';
 import { deleteExercise, duplicateExercise, put, uid } from '../../data/repo';
 import { useBoard, useSessions } from '../../state/data';
@@ -55,6 +56,19 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
     }, 600);
     return () => clearTimeout(t);
   }, [ex, dirty, editable]);
+
+  // Lo que ya está dibujado (jugadores, espacio, material) no hace falta escribirlo.
+  const facts = board ? boardFacts(board) : null;
+  const canFill = editable && !!facts && facts.total > 0 && (!ex.players || !ex.space || (!ex.material && !!facts.material) || ex.minPlayers == null);
+  const fill = () =>
+    facts &&
+    set({
+      players: ex.players || facts.players || undefined,
+      space: ex.space || facts.space || undefined,
+      material: ex.material || facts.material || undefined,
+      minPlayers: ex.minPlayers ?? facts.total,
+      maxPlayers: ex.maxPlayers ?? facts.total,
+    });
 
   const visible = EXERCISE_FIELDS.filter((f) => COMPLEXITY_RANK[f.level] <= COMPLEXITY_RANK[level] || !!ex[f.key as FieldKey] || settings.exerciseExtraFields.includes(f.key));
   const categories = [...new Set([...settings.exerciseCategories, ...ex.categories])];
@@ -176,6 +190,12 @@ function ExerciseForm({ initial }: { initial: Exercise }) {
               ))}
             </div>
           </Field>
+          {canFill && (
+            <button type="button" className="btn sm" onClick={fill} style={{ alignSelf: 'flex-start' }}>
+              <Icon name="board" /> {t('Rellenar con lo que hay en el diagrama')}
+            </button>
+          )}
+          <p className="muted small">{t('Solo el nombre es necesario: el resto de la ficha es opcional.')}</p>
           <div className="row between wrap">
             <span className="muted small">{t('Nivel de detalle de la ficha')}</span>
             <Segmented<Complexity>

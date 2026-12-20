@@ -236,6 +236,181 @@ button {
     display: none;
   }
 }
+/* Guardar: siempre con su texto. */
+.btn.save {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* En el móvil, «+ Pizarra en blanco» pasa a «+ Nueva» para que todo quepa en una fila. */
+.lbl-short {
+  display: none;
+}
+@media (max-width: 520px) {
+  .lbl-long {
+    display: none;
+  }
+  .lbl-short {
+    display: inline;
+  }
+  .stage-actions {
+    gap: 6px;
+  }
+  .stage-actions .btn {
+    padding: 0 9px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 380px) {
+  .stage-actions .btn {
+    padding: 0 7px;
+    font-size: 14px;
+  }
+  .stage-actions .btn.save {
+    gap: 3px;
+  }
+}
+/* Aviso breve (guardado, borrado…): abajo, se va solo. */
+.demo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 1100;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: #0f172a;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+.demo-toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.demo-toast:empty {
+  padding: 0;
+}
+/* Guardadas: borrar cada una. */
+.mine-note {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.list li.mine {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.list li.mine .item {
+  flex: 1;
+}
+.list .del {
+  flex: none;
+  width: 44px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 12px;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.list .del:hover {
+  color: #dc2626;
+  border-color: #dc2626;
+}
+/* Diálogo de guardar */
+.save-dialog .sv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+.save-dialog .sv-field > span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.save-dialog .sv-input {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 16px;
+}
+.save-dialog textarea.sv-input {
+  resize: vertical;
+}
+.save-dialog .sv-more {
+  margin: 12px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--panel);
+}
+.save-dialog .sv-more summary {
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 28px;
+}
+.save-dialog .sv-more summary small {
+  font-weight: 500;
+  color: var(--muted);
+}
+.save-dialog .sv-more[open] summary {
+  margin-bottom: 10px;
+}
+.save-dialog .sv-more .sv-input {
+  background: var(--bg);
+}
+.save-dialog .sv-auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.save-dialog .sv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10px;
+}
+@media (max-width: 420px) {
+  .save-dialog .sv-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.save-dialog .st-choice:disabled {
+  opacity: 0.5;
+}
+.confirm-dialog {
+  max-width: 420px;
+}
+.confirm-dialog h2 {
+  margin: 0 0 6px;
+}
+.confirm-msg {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+.st-dialog .danger-fill {
+  background: #dc2626;
+  color: #fff !important;
+  border-color: #dc2626;
+}
+
 /* Diálogo de exportar (fuera de la pizarra): los colores de la demo. */
 .st-dialog-back {
   --brand: var(--sel);
@@ -419,6 +594,8 @@ button {
   margin: 4px 0 0;
   padding-left: 18px;
 }
+/* Explicación de la táctica o el ejercicio: plegada, se abre si se quiere leer. */
+.explain,
 .howto {
   margin-top: 14px;
   border: 1px solid var(--line);
@@ -426,10 +603,17 @@ button {
   padding: 10px 12px;
   background: var(--panel);
 }
+.explain summary,
 .howto summary {
   font-weight: 700;
   cursor: pointer;
   min-height: 28px;
+}
+.explain[open] summary {
+  margin-bottom: 10px;
+}
+.explain {
+  margin-top: 0;
 }
 .howto ul {
   padding-left: 18px;

@@ -9,7 +9,7 @@
 import type { Anchor, BoardDoc, BoardObject, EquipmentKind, LineKind, LineObj, PitchSettings, PlacedObject, Pt, TeamSide, ZoneObj } from './model';
 import { isPlaced } from './model';
 import { t } from '../i18n';
-import { angleOrientation, fitCamera, normAngle, pitchAngle, project, screenDeltaToWorld, toScreen, toWorld, zoomAround, snapPt, smoothStroke, dist, normRect, type Camera, type Rect, type View3D, tokenRadius, viewRect, viewUnit, PITCH_L, PITCH_W } from './geometry';
+import { angleOrientation, fitCamera, normAngle, pitchAngle, project, screenDeltaToWorld, toScreen, toWorld, zoomAround, snapPt, smoothStroke, beautifyStroke, dist, normRect, type Camera, type Rect, type View3D, tokenRadius, viewRect, viewUnit, PITCH_L, PITCH_W } from './geometry';
 import { buildScene, docFor3D, tokenScale3D, type SceneItem } from './scene';
 import { drawScene } from './render-canvas';
 import { drawScene3D, itemHeight3D } from './render-3d';
@@ -17,6 +17,7 @@ import { hitTest, itemsInRect, orientedBounds } from './hit';
 import { frameState, frameTime, isAction, playStateAt, timeline, totalDuration, type PlayState } from './animation';
 import { makeBall, makeEquipment, makeFreehand, makeLine, makePlayer, makeText, makeZone } from './factory';
 import { animateArrows, applyAction, reapplyAction, syncPasses } from './actions';
+import { actionBox } from './focus';
 import {
   addObjects,
   cloneObjects,
@@ -71,13 +72,13 @@ interface Handle {
 }
 
 type Op =
-  | { k: 'move'; base: BoardDoc; start: Pt; ids: string[]; primaryStart?: Pt; moved: boolean; tap?: string; fresh?: boolean }
+  | { k: 'move'; base: BoardDoc; start: Pt; ids: string[]; primaryStart?: Pt; moved: boolean; tap?: string; fresh?: boolean; held?: boolean; startScreen: Pt }
   | { k: 'pan'; startScreen: Pt; startPan: Pt; moved: boolean; tapId?: string | null }
   | { k: 'marquee'; start: Pt; cur: Pt; baseSel: string[] }
   | { k: 'line'; kind: LineKind; from: Anchor; cur: Pt }
   | { k: 'zone'; shape: 'rect' | 'ellipse'; start: Pt; cur: Pt }
   | { k: 'draw'; pts: number[] }
-  | { k: 'handle'; base: BoardDoc; h: Handle; startScreen: Pt; moved: boolean }
+  | { k: 'handle'; base: BoardDoc; h: Handle; startScreen: Pt; moved: boolean; held?: boolean }
   | { k: 'erase'; base: BoardDoc }
   | { k: 'pinch'; d0: number; mid0: Pt; zoom0: number; pan0: Pt };
 
@@ -102,7 +103,7 @@ export interface BoardViewOptions {
   onEditRequest?: (id: string) => void;
   /**
    * Toque sobre un objeto sin arrastrarlo: queda seleccionado. `menu` indica
-   * si su menú está abierto (se abre con doble toque).
+   * si su menú está abierto (se abre dejándolo pulsado).
    */
   onObjectTap?: (id: string, menu: boolean) => void;
   /** Se ha dibujado una flecha que mueve fichas (pizarra con movimiento). */
@@ -152,6 +153,10 @@ function placeSlots(kind: PlaceKind): Slot[] {
 
 /** Radio mínimo de una ficha en pantalla (px CSS) para que se vea y se pueda tocar. */
 const MIN_TOKEN_PX = { coarse: 13, fine: 10 };
+/** Lo que hay que dejar pulsada una ficha para abrir su menú (ms). */
+export const HOLD_MS = 480;
+/** Lo que puede moverse el dedo sin que cuente como arrastre (px). */
+const SLOP = { touch: 8, mouse: 3 };
 const coarsePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 const MAX_HISTORY = 200;
@@ -169,7 +174,7 @@ export class BoardView {
   private pointers = new Map<number, Pt>();
   private op: Op | null = null;
   private opBase: BoardDoc | null = null;
-  private lastTap = { t: 0, id: null as string | null };
+  private holdTimer = 0;
   private menuKey = '';
   private selBefore: string[] = [];
   private scene: SceneItem[] = [];
@@ -183,8 +188,8 @@ export class BoardView {
   style: DrawStyle = { color: '#facc15', width: 0.35, dash: 'solid', arrow: false };
   selection: string[] = [];
   /**
-   * Menú (barra de opciones) de la selección: un toque solo selecciona, el
-   * doble toque lo abre. Se cierra solo cuando cambia la selección.
+   * Menú (barra de opciones) de la selección: un toque solo selecciona;
+   * dejarlo pulsado (o clic derecho) lo abre. Se cierra cuando cambia la selección.
    */
   menuOpen = false;
   /**
@@ -240,6 +245,7 @@ export class BoardView {
 
   destroy() {
     cancelAnimationFrame(this.raf);
+    window.clearTimeout(this.holdTimer);
     this.ro.disconnect();
     this.canvas.remove();
     this.listeners.clear();
@@ -285,8 +291,44 @@ export class BoardView {
     if (on) this.lastYaw = yaw;
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
+    this.frame3D();
     this.invalidate();
     this.emit();
+  }
+
+  /**
+   * En 3D, la cámara se acerca a la zona de la acción (el balón y quien está
+   * cerca, en toda la jugada) en lugar de enseñar el campo entero.
+   */
+  private frame3D() {
+    if (!this.view3d || !this.width || !this.height) return;
+    const box = actionBox(this.doc);
+    if (!box) return;
+    const W = this.width;
+    const H = this.height;
+    const cam = fitCamera(this.camPitch, W, H, 1, { x: 0, y: 0 }, this.view3d);
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const [x, y] of [
+      [box.x, box.y],
+      [box.x + box.w, box.y],
+      [box.x, box.y + box.h],
+      [box.x + box.w, box.y + box.h],
+    ])
+      for (const z of [0, 2]) {
+        const p = project(cam, x, y, z);
+        xs.push(p.x);
+        ys.push(p.y);
+      }
+    const x0 = Math.min(...xs);
+    const x1 = Math.max(...xs);
+    const y0 = Math.min(...ys);
+    const y1 = Math.max(...ys);
+    const z = Math.min(3, (W * 0.92) / (x1 - x0), (H * 0.86) / (y1 - y0));
+    if (!(z > 1.08)) return;
+    this.zoom = z;
+    // El centro de la zona, en el centro de la pantalla.
+    this.pan = { x: -z * ((x0 + x1) / 2 - W / 2), y: -z * ((y0 + y1) / 2 - H / 2) };
   }
 
   /** En 3D, gira la cámara alrededor del campo (por defecto, 90°). */
@@ -342,6 +384,7 @@ export class BoardView {
       this.zoom = 1;
       this.pan = { x: 0, y: 0 };
       this.viewAngle = null;
+      this.frame3D();
     }
     this.frameIndex = Math.min(this.frameIndex, doc.frames.length - 1);
     if (resetHistory) this.frameIndex = 0;
@@ -617,6 +660,12 @@ export class BoardView {
     return this.op !== null;
   }
 
+  /** Una ficha se está dejando pulsada (su menú ya se ve, aún sin soltar). */
+  get holding(): boolean {
+    const op = this.op;
+    return !!op && (op.k === 'move' || op.k === 'handle') && !!op.held && !op.moved;
+  }
+
   /** Punto del mundo bajo unas coordenadas de pantalla, o null si caen fuera de la pizarra. */
   clientToWorld(clientX: number, clientY: number): Pt | null {
     const r = this.canvas.getBoundingClientRect();
@@ -795,8 +844,17 @@ export class BoardView {
 
   private resize() {
     const r = this.container.getBoundingClientRect();
-    this.width = Math.max(1, r.width);
-    this.height = Math.max(1, r.height);
+    const w = Math.max(1, r.width);
+    const h = Math.max(1, r.height);
+    const changed = Math.abs(w - this.width) > 1 || Math.abs(h - this.height) > 1;
+    this.width = w;
+    this.height = h;
+    // En 3D, con otro tamaño, la cámara vuelve a encuadrar la acción.
+    if (changed && this.view3d && !this.op) {
+      this.zoom = 1;
+      this.pan = { x: 0, y: 0 };
+      this.frame3D();
+    }
     this.dpr = Math.min(3, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
@@ -817,7 +875,8 @@ export class BoardView {
     if (op.k === 'line') return makeLine(op.kind, op.from, this.anchorAt(op.cur, op.from.objectId));
     if (op.k === 'zone') return makeZone(op.shape, op.start, op.cur, this.style.color);
     if (op.k === 'draw' && op.pts.length >= 4) {
-      const f = makeFreehand(op.pts, this.style.color, this.style.width, this.style.dash);
+      // Mientras se dibuja ya se ve suavizado (sin el temblor del dedo).
+      const f = makeFreehand(smoothStroke(op.pts, 2 / this.cam.s), this.style.color, this.style.width, this.style.dash);
       f.arrowEnd = this.style.arrow;
       return f;
     }
@@ -1014,6 +1073,7 @@ export class BoardView {
 
     // Segundo dedo: desplazar y ampliar (cancela lo que hiciera el primero).
     if (this.pointers.size === 2) {
+      window.clearTimeout(this.holdTimer);
       if (this.opBase) this.doc = this.opBase;
       this.selection = this.selBefore;
       const [a, b] = [...this.pointers.values()];
@@ -1028,6 +1088,16 @@ export class BoardView {
     // Un dedo nunca mueve el campo: se desplaza y amplía con dos dedos. Con
     // ratón: botón central o derecho, o arrastrar en modo ver si hay zoom.
     const mouse = e.pointerType === 'mouse';
+    // Clic derecho sobre una ficha: su menú (como dejarla pulsada).
+    if (mouse && e.button === 2 && this.editable && !this.playing && this.tool === 'select') {
+      const id = this.hitObject(wp, e);
+      if (id) {
+        if (!this.selection.includes(id)) this.selection = expandGroups(this.doc, [id]);
+        this.openMenu();
+        this.opts.onObjectTap?.(id, true);
+        return;
+      }
+    }
     const panGesture =
       (mouse && (e.button === 1 || e.button === 2)) ||
       this.tool === 'pan' ||
@@ -1043,7 +1113,9 @@ export class BoardView {
     if (t === 'select') {
       const h = this.hitHandle(sp, e);
       if (h) {
-        this.op = { k: 'handle', base: this.doc, h, startScreen: sp, moved: false };
+        const op: Op = { k: 'handle', base: this.doc, h, startScreen: sp, moved: false };
+        this.op = op;
+        this.startHold(op, h.id);
         return;
       }
       const id = this.hitObject(wp, e);
@@ -1056,8 +1128,10 @@ export class BoardView {
         const movable = this.selection.filter((x) => !getObj(this.doc, x)?.locked);
         const o = getObj(this.doc, id);
         const primaryStart = o && isPlaced(o) ? this.scene.find((s) => s.id === id)?.anchor : undefined;
-        // Pulsar y arrastrar mueve; un toque selecciona y dos toques abren su menú.
-        this.op = { k: 'move', base: this.doc, start: wp, ids: movable, primaryStart, moved: false, tap: id };
+        // Pulsar y arrastrar mueve; un toque selecciona y dejarlo pulsado abre su menú.
+        const op: Op = { k: 'move', base: this.doc, start: wp, ids: movable, primaryStart, moved: false, tap: id, startScreen: sp };
+        this.op = op;
+        this.startHold(op, id);
         this.emit();
         this.invalidate();
         return;
@@ -1108,7 +1182,7 @@ export class BoardView {
       if (o.type === 'text') this.opts.onEditRequest?.(o.id);
       else {
         this.opBase = this.doc;
-        this.op = { k: 'move', base: this.doc, start: wp, ids: [o.id], primaryStart: at, moved: false, fresh: true };
+        this.op = { k: 'move', base: this.doc, start: wp, ids: [o.id], primaryStart: at, moved: false, fresh: true, startScreen: sp };
       }
       this.emit();
       this.invalidate();
@@ -1152,7 +1226,8 @@ export class BoardView {
     switch (op.k) {
       case 'move': {
         let d = { x: wp.x - op.start.x, y: wp.y - op.start.y };
-        if (!op.moved && Math.hypot(d.x, d.y) * this.cam.s < 3) return;
+        if (!op.moved && dist(sp, op.startScreen) < (e.pointerType === 'mouse' ? SLOP.mouse : SLOP.touch)) return;
+        if (!op.moved) this.beginDrag(op.held);
         op.moved = true;
         if (op.primaryStart && this.doc.pitch.snap) {
           const target = this.snap({ x: op.primaryStart.x + d.x, y: op.primaryStart.y + d.y });
@@ -1181,7 +1256,8 @@ export class BoardView {
       }
       case 'handle':
         // Un toque sobre un tirador (sin arrastrar) no cambia nada: cuenta como toque.
-        if (!op.moved && dist(sp, op.startScreen) < 3) return;
+        if (!op.moved && dist(sp, op.startScreen) < (e.pointerType === 'mouse' ? SLOP.mouse : SLOP.touch)) return;
+        if (!op.moved) this.beginDrag(op.held);
         op.moved = true;
         this.doc = this.applyHandle(op.base, op.h, wp);
         break;
@@ -1232,6 +1308,7 @@ export class BoardView {
   }
 
   private finishOp() {
+    window.clearTimeout(this.holdTimer);
     const op = this.op;
     const base = this.opBase;
     this.op = null;
@@ -1246,7 +1323,7 @@ export class BoardView {
           if (this.doc.frames.length > 1) this.doc = syncPasses(this.doc, this.shownTokenRadius(), new Set(op.ids));
           committed = this.doc;
         }
-        if (!op.moved && op.tap && !op.fresh) this.tapObject(op.tap);
+        if (!op.moved && op.tap && !op.fresh && !op.held) this.tapObject(op.tap);
         break;
       case 'handle':
         if (base && this.doc !== base) {
@@ -1254,7 +1331,7 @@ export class BoardView {
           this.doc = reapplyAction(this.doc, op.h.id, this.shownTokenRadius());
           committed = this.doc;
         }
-        if (!op.moved) this.tapObject(op.h.id);
+        if (!op.moved && !op.held) this.tapObject(op.h.id);
         break;
       case 'erase':
         if (base && this.doc !== base) committed = this.doc;
@@ -1304,7 +1381,8 @@ export class BoardView {
       }
       case 'draw': {
         if (op.pts.length >= 4) {
-          const pts = smoothStroke(op.pts, 2 / this.cam.s);
+          // El trazo se pone bonito al soltar: rectas rectas, círculos redondos y curvas suaves.
+          const pts = beautifyStroke(op.pts, 3 / this.cam.s);
           let f: BoardObject = { ...makeFreehand(pts, this.style.color, this.style.width, this.style.dash), arrowEnd: this.style.arrow };
           if (this.frameIndex > 0) f = { ...f, frames: [this.doc.frames[this.frameIndex].id] };
           this.doc = addObjects(this.doc, [f]);
@@ -1334,16 +1412,30 @@ export class BoardView {
     if (actionInfo) this.opts.onAction?.(actionInfo);
   }
 
-  /** Toque simple sobre un objeto: lo deja seleccionado; el doble toque abre su menú. */
+  /** Toque simple sobre un objeto: lo deja seleccionado (su menú se abre dejándolo pulsado). */
   private tapObject(id: string) {
-    const now = performance.now();
-    const double = this.lastTap.id === id && now - this.lastTap.t < 450;
-    this.lastTap = double ? { t: 0, id: null } : { t: now, id };
-    if (double && this.selection.length) {
-      this.menuOpen = true;
-      this.menuKey = this.selection.join(',');
-    }
     this.opts.onObjectTap?.(id, this.menuOpen);
+  }
+
+  /** Si la ficha se queda pulsada sin moverse, se abre su menú. */
+  private startHold(op: Op, id: string) {
+    window.clearTimeout(this.holdTimer);
+    this.holdTimer = window.setTimeout(() => {
+      if (this.op !== op || (op.k !== 'move' && op.k !== 'handle') || op.moved || this.pointers.size !== 1) return;
+      op.held = true;
+      navigator.vibrate?.(12);
+      this.openMenu();
+      this.opts.onObjectTap?.(id, true);
+    }, HOLD_MS);
+  }
+
+  /** Empieza a arrastrar: ya no es una pulsación larga (y su menú se cierra). */
+  private beginDrag(held?: boolean) {
+    window.clearTimeout(this.holdTimer);
+    if (held && this.menuOpen) {
+      this.menuOpen = false;
+      this.emit();
+    }
   }
 
   private onUp = (e: PointerEvent) => {
@@ -1359,6 +1451,7 @@ export class BoardView {
   };
 
   private onCancel = (e: PointerEvent) => {
+    window.clearTimeout(this.holdTimer);
     this.pointers.delete(e.pointerId);
     if (this.opBase) this.doc = this.opBase;
     this.op = null;

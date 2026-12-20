@@ -41,7 +41,8 @@ export function defaultPitch(kind: 'tactic' | 'exercise'): PitchSettings {
  * pizarras nuevas.
  */
 const COLORS_KEY = 'mp.teamColors';
-const HEX = /^#[0-9a-f]{6}$/i;
+/** Un color «#rrggbb» o, a rayas, «#rrggbb|#rrggbb». */
+const HEX = /^#[0-9a-f]{6}(\|#[0-9a-f]{6})?$/i;
 
 export function preferredTeamColors(): Partial<Record<TeamSide, string>> {
   try {

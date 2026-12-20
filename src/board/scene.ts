@@ -69,9 +69,19 @@ export interface SceneOptions {
 
 export const DEFAULT_TEAM_COLORS = { A: '#dc2626', B: '#2563eb', C: '#facc15' } as const;
 
-/** Brillo percibido (0..255) de un color #rrggbb (null si no se entiende). */
+/**
+ * Color de un equipo: liso («#dc2626») o a rayas verticales («#1d4ed8|#a50044»:
+ * el primero es el fondo y el segundo, las rayas).
+ */
+export function teamPaint(c: string): { base: string; stripe?: string } {
+  const [base, stripe] = c.split('|');
+  return { base, stripe: stripe || undefined };
+}
+export const isStriped = (c: string) => c.includes('|');
+
+/** Brillo percibido (0..255) de un color #rrggbb (null si no se entiende). En rayas, el del fondo. */
 export function colorLuma(c: string): number | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());
+  const m = /^#?([0-9a-f]{6})$/i.exec(teamPaint(c).base.trim());
   if (!m) return null;
   const n = parseInt(m[1], 16);
   return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
@@ -243,9 +253,47 @@ export function hexPts(x: number, y: number, R: number): number[] {
   return out;
 }
 
+/** Medio alto de una forma convexa a una distancia `u` del centro (para recortar las rayas). */
+type HalfHeight = (u: number) => number;
+const circleHH = (R: number): HalfHeight => (u) => Math.sqrt(Math.max(0, R * R - u * u));
+const roundRectHH = (s: number, rx: number): HalfHeight => (u) => {
+  const a = Math.abs(u);
+  if (a <= s - rx) return s;
+  const d = a - (s - rx);
+  return s - rx + Math.sqrt(Math.max(0, rx * rx - d * d));
+};
+// Hexágono con un vértice arriba (como `hexPts`).
+const hexHH = (R: number): HalfHeight => (u) => Math.max(0, R - Math.abs(u) * Math.tan(Math.PI / 6));
+
+/**
+ * Rayas verticales de una camiseta dentro de una forma: cinco franjas del
+ * ancho total, pintadas la segunda y la cuarta (el fondo ya está pintado).
+ */
+function stripePrims(x: number, y: number, halfW: number, hh: HalfHeight, color: string): Prim[] {
+  const out: Prim[] = [];
+  const w = (halfW * 2) / 5;
+  for (const k of [1, 3]) {
+    const u0 = -halfW + k * w;
+    const top: number[] = [];
+    const N = 8;
+    for (let i = 0; i <= N; i++) {
+      const u = u0 + (w * i) / N;
+      top.push(x + u, y - hh(u));
+    }
+    const back: number[] = [];
+    for (let i = 0; i <= N; i++) {
+      const u = u0 + w - (w * i) / N;
+      back.push(x + u, y + hh(u));
+    }
+    out.push({ t: 'poly', pts: [...top, ...back], closed: true, fill: color });
+  }
+  return out;
+}
+
 function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
   const r = tokenRadius(doc.pitch);
-  const color = o.fill || doc.teamColors[o.team] || DEFAULT_TEAM_COLORS[o.team];
+  const paint = teamPaint(o.fill || doc.teamColors[o.team] || DEFAULT_TEAM_COLORS[o.team]);
+  const color = paint.base;
   const prims: Prim[] = [];
   const { x, y } = at;
   if (o.facing !== undefined) {
@@ -259,24 +307,48 @@ function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
   // claros y con borde oscuro si el color es casi blanco.
   const ink = isLightColor(color) ? '#111827' : '#ffffff';
   const edge = isWhitish(color) ? 'rgba(17,24,39,0.8)' : '#ffffff';
-  // El rival (B) se dibuja en blanco con un aro de su color, salvo si su color es blanco.
-  const ring = o.team === 'B' && !isWhitish(color);
-  const ringInk = isLightColor(color) ? '#111827' : color;
-  let textColor = ink;
-  if (o.goalkeeper) {
-    prims.push({ t: 'poly', pts: hexPts(x, y, r * 1.14), closed: true, fill: ring ? '#ffffff' : color, stroke: ring ? color : edge, sw: r * (ring ? 0.26 : 0.14) });
-    textColor = ring ? ringInk : ink;
-  } else if (ring) {
-    prims.push({ t: 'circle', x, y, r: r * 0.92, fill: '#ffffff', stroke: color, sw: r * 0.3 });
-    textColor = ringInk;
-  } else if (o.team === 'C') {
-    prims.push({ t: 'rect', x: x - r * 0.95, y: y - r * 0.95, w: r * 1.9, h: r * 1.9, rx: r * 0.35, fill: color, stroke: edge, sw: r * 0.14 });
+  // Con rayas: fondo, rayas y el contorno encima; el dorsal, con un halo para leerse.
+  if (paint.stripe) {
+    const stripe = paint.stripe;
+    const anyWhite = isWhitish(color) || isWhitish(stripe);
+    const line = anyWhite ? 'rgba(17,24,39,0.8)' : '#ffffff';
+    if (o.goalkeeper) {
+      const R = r * 1.14;
+      prims.push({ t: 'poly', pts: hexPts(x, y, R), closed: true, fill: color }, ...stripePrims(x, y, R * Math.cos(Math.PI / 6), hexHH(R), stripe));
+      prims.push({ t: 'poly', pts: hexPts(x, y, R), closed: true, stroke: line, sw: r * 0.14 });
+    } else if (o.team === 'C') {
+      const sq = r * 0.95;
+      prims.push({ t: 'rect', x: x - sq, y: y - sq, w: sq * 2, h: sq * 2, rx: r * 0.35, fill: color }, ...stripePrims(x, y, sq, roundRectHH(sq, r * 0.35), stripe));
+      prims.push({ t: 'rect', x: x - sq, y: y - sq, w: sq * 2, h: sq * 2, rx: r * 0.35, stroke: line, sw: r * 0.14 });
+    } else {
+      prims.push({ t: 'circle', x, y, r, fill: color }, ...stripePrims(x, y, r, circleHH(r), stripe));
+      prims.push({ t: 'circle', x, y, r, stroke: line, sw: r * 0.14 });
+    }
+    if (o.showLabel && o.label) {
+      const size = o.label.length <= 2 ? r * 1.05 : r * Math.max(0.55, 2.1 / o.label.length);
+      const dark = isLightColor(color) && isLightColor(stripe);
+      prims.push({ t: 'text', x, y, text: o.label, size, fill: dark ? '#111827' : '#ffffff', halo: dark ? 'rgba(255,255,255,0.9)' : 'rgba(17,24,39,0.85)', bold: true });
+    }
   } else {
-    prims.push({ t: 'circle', x, y, r, fill: color, stroke: edge, sw: r * 0.14 });
-  }
-  if (o.showLabel && o.label) {
-    const size = o.label.length <= 2 ? r * 1.05 : r * Math.max(0.55, 2.1 / o.label.length);
-    prims.push({ t: 'text', x, y, text: o.label, size, fill: textColor, bold: true });
+    // El rival (B) se dibuja en blanco con un aro de su color, salvo si su color es blanco.
+    const ring = o.team === 'B' && !isWhitish(color);
+    const ringInk = isLightColor(color) ? '#111827' : color;
+    let textColor = ink;
+    if (o.goalkeeper) {
+      prims.push({ t: 'poly', pts: hexPts(x, y, r * 1.14), closed: true, fill: ring ? '#ffffff' : color, stroke: ring ? color : edge, sw: r * (ring ? 0.26 : 0.14) });
+      textColor = ring ? ringInk : ink;
+    } else if (ring) {
+      prims.push({ t: 'circle', x, y, r: r * 0.92, fill: '#ffffff', stroke: color, sw: r * 0.3 });
+      textColor = ringInk;
+    } else if (o.team === 'C') {
+      prims.push({ t: 'rect', x: x - r * 0.95, y: y - r * 0.95, w: r * 1.9, h: r * 1.9, rx: r * 0.35, fill: color, stroke: edge, sw: r * 0.14 });
+    } else {
+      prims.push({ t: 'circle', x, y, r, fill: color, stroke: edge, sw: r * 0.14 });
+    }
+    if (o.showLabel && o.label) {
+      const size = o.label.length <= 2 ? r * 1.05 : r * Math.max(0.55, 2.1 / o.label.length);
+      prims.push({ t: 'text', x, y, text: o.label, size, fill: textColor, bold: true });
+    }
   }
   if (o.caption) {
     const h = haloFor(doc.pitch);
@@ -560,12 +632,15 @@ export function objectItem(o: BoardObject, doc: BoardDoc, st: PlayState): SceneI
 
 /** Cuánto crecen las fichas en 3D (menos con el campo entero, que hay más). */
 export function tokenScale3D(p: PitchSettings): number {
-  return p.view === 'full' ? 1.2 : p.view === 'half' || p.view === 'third' ? 1.35 : 1.5;
+  // La cámara 3D se acerca a la acción: las fichas pueden ser algo más
+  // pequeñas que en el plano y no se amontonan.
+  return p.view === 'full' ? 0.8 : p.view === 'half' || p.view === 'third' ? 0.9 : 1;
 }
 
 /**
- * Ajustes para verlo en 3D: fichas más grandes (como discos sobre el césped)
- * y flechas algo más gruesas, que en perspectiva se ven más finas.
+ * Ajustes para verlo en 3D: fichas a la medida de la vista en perspectiva
+ * (como discos sobre el césped) y flechas algo más gruesas, que en
+ * perspectiva se ven más finas.
  */
 export function docFor3D(doc: BoardDoc): BoardDoc {
   return {

@@ -2,10 +2,11 @@
  * Paleta del editor: qué se puede poner en la pizarra y cómo se dibuja cada
  * elemento en su botón (miniatura parecida a lo que aparecerá en el campo).
  */
+import { useId } from 'react';
 import type { Complexity } from '../../domain/types';
 import type { LineKind, TeamSide } from '../model';
 import type { PlaceKind, Tool } from '../view';
-import { DEFAULT_TEAM_COLORS, EQUIPMENT_COLORS, LINE_KIND_DEFAULTS, isWhitish } from '../scene';
+import { DEFAULT_TEAM_COLORS, EQUIPMENT_COLORS, LINE_KIND_DEFAULTS, isWhitish, teamPaint } from '../scene';
 import { ICON_PATHS } from '../../ui/icons';
 import { msg, t } from '../../i18n';
 
@@ -115,7 +116,6 @@ export const DRAW_HINTS: Record<string, string> = {
   press: msg('Arrastra desde quien presiona hasta el rival'),
   defensive: msg('Arrastra el recorrido defensivo'),
   reference: msg('Arrastra para trazar la línea'),
-  draw: msg('Dibuja con el dedo: puedes hacer varios trazos'),
 };
 
 /** Colores para los equipos (se eligen dejando pulsada su ficha en la barra). */
@@ -123,7 +123,8 @@ export const TEAM_COLOR_CHOICES: { color: string; name: string }[] = [
   { color: '#dc2626', name: msg('Rojo') },
   { color: '#2563eb', name: msg('Azul') },
   { color: '#facc15', name: msg('Amarillo') },
-  { color: '#16a34a', name: msg('Verde') },
+  // Verde flúor (como los petos): se distingue bien del césped.
+  { color: '#a3e635', name: msg('Verde flúor') },
   { color: '#f97316', name: msg('Naranja') },
   { color: '#7c3aed', name: msg('Morado') },
   { color: '#38bdf8', name: msg('Celeste') },
@@ -132,11 +133,33 @@ export const TEAM_COLOR_CHOICES: { color: string; name: string }[] = [
   { color: '#111827', name: msg('Negro') },
 ];
 
+/** Camisetas a rayas: el fondo y el color de las rayas. */
+export const TEAM_STRIPE_CHOICES: { color: string; name: string }[] = [
+  { color: '#1d4ed8|#9f1239', name: msg('Azul y grana') },
+  { color: '#f8fafc|#2563eb', name: msg('Blanco y azul') },
+  { color: '#f8fafc|#38bdf8', name: msg('Blanco y celeste') },
+  { color: '#f8fafc|#dc2626', name: msg('Rojo y blanco') },
+  { color: '#f8fafc|#16a34a', name: msg('Verde y blanco') },
+  { color: '#f8fafc|#111827', name: msg('Blanco y negro') },
+  { color: '#dc2626|#111827', name: msg('Rojo y negro') },
+  { color: '#facc15|#111827', name: msg('Amarillo y negro') },
+  { color: '#1d4ed8|#facc15', name: msg('Azul y amarillo') },
+  { color: '#7c3aed|#f8fafc', name: msg('Morado y blanco') },
+];
+
 const NAMED: Record<string, string> = {
-  ...Object.fromEntries(TEAM_COLOR_CHOICES.map((c) => [c.color, c.name])),
-  // Amarillo de las pizarras anteriores.
+  ...Object.fromEntries([...TEAM_COLOR_CHOICES, ...TEAM_STRIPE_CHOICES].map((c) => [c.color, c.name])),
+  // Colores de las pizarras anteriores.
   '#f59e0b': msg('Amarillo'),
+  '#16a34a': msg('Verde'),
 };
+
+/** Fondo CSS de una muestra de color (con rayas si las tiene). */
+export function swatchBg(color: string): string {
+  const { base, stripe } = teamPaint(color);
+  if (!stripe) return base;
+  return `linear-gradient(90deg, ${base} 0 20%, ${stripe} 20% 40%, ${base} 40% 60%, ${stripe} 60% 80%, ${base} 80%)`;
+}
 
 /** Nombre de un color de equipo (o null si no es uno de los de la lista). */
 export function colorName(color: string): string | null {
@@ -154,7 +177,35 @@ export function teamName(team: TeamSide, colors: Record<TeamSide, string> = DEFA
 // ---------------------------------------------------------------------------
 
 /** Ficha de jugador como en el campo: rojo lleno, rival en blanco con aro, comodín cuadrado. */
-function Token({ color, team, gk }: { color: string; team: TeamSide; gk?: boolean }) {
+function Token({ color: paint, team, gk }: { color: string; team: TeamSide; gk?: boolean }) {
+  const { base: color, stripe } = teamPaint(paint);
+  const clip = 'tk' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  if (stripe) {
+    // Con rayas: la forma con su fondo, las rayas recortadas dentro y el borde encima.
+    const shape = gk ? (
+      <polygon points="20,6 32.1,13 32.1,27 20,34 7.9,27 7.9,13" />
+    ) : team === 'C' ? (
+      <rect x="8.5" y="8.5" width="23" height="23" rx="5" />
+    ) : (
+      <circle cx="20" cy="20" r="12" />
+    );
+    const line = isWhitish(color) || isWhitish(stripe) ? 'rgba(17,24,39,0.8)' : '#fff';
+    return (
+      <>
+        <defs>
+          <clipPath id={clip}>{shape}</clipPath>
+        </defs>
+        <g clipPath={`url(#${clip})`}>
+          <rect x="6" y="6" width="28" height="28" fill={color} />
+          <rect x="13" y="6" width="5" height="28" fill={stripe} />
+          <rect x="23" y="6" width="5" height="28" fill={stripe} />
+        </g>
+        <g fill="none" stroke={line} strokeWidth="2.2" strokeLinejoin="round">
+          {shape}
+        </g>
+      </>
+    );
+  }
   const ring = team === 'B' && !isWhitish(color);
   const edge = isWhitish(color) ? 'rgba(17,24,39,0.8)' : '#fff';
   // El portero es un hexágono: se distingue a simple vista de los jugadores de campo.

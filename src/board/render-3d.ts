@@ -11,7 +11,7 @@
 import type { BoardObject, EquipmentObj, PitchSettings, PlayerObj, Pt } from './model';
 import { PITCH_L, PITCH_W, project, type Camera, type Rect } from './geometry';
 import { drawPrim } from './render-canvas';
-import { themeOf, type Prim, type SceneItem } from './scene';
+import { teamPaint, themeOf, type Prim, type SceneItem } from './scene';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
@@ -252,9 +252,10 @@ class Painter {
 
   // ---------------------------------------------------------------- fichas
 
-  /** Ficha con volumen: base y tapa con la forma dada, canto oscuro y contorno. */
-  puck(at: Pt, r: number, color: string, shape: 'circle' | 'hex' | 'square', label?: string, keeper = false) {
+  /** Ficha con volumen: base y tapa con la forma dada, canto oscuro y contorno (con rayas si las tiene). */
+  puck(at: Pt, r: number, paintColor: string, shape: 'circle' | 'hex' | 'square', label?: string, keeper = false) {
     const ctx = this.ctx;
+    const { base: color, stripe } = teamPaint(paintColor);
     const h = r * 0.42;
     const ol = outline(shape, r);
     const pts: SP[] = [];
@@ -278,12 +279,29 @@ class Painter {
     ctx.stroke();
     // Tapa: color, brillo arriba a la izquierda y borde redondeado más oscuro.
     this.plane(at, h);
-    ctx.beginPath();
-    ol.forEach(([u, v], i) => (i ? ctx.lineTo(u, v) : ctx.moveTo(u, v)));
-    ctx.closePath();
+    const top = () => {
+      ctx.beginPath();
+      ol.forEach(([u, v], i) => (i ? ctx.lineTo(u, v) : ctx.moveTo(u, v)));
+      ctx.closePath();
+    };
+    top();
     ctx.fillStyle = color;
     ctx.fill();
     const R = r * (shape === 'hex' ? 1.14 : 1);
+    if (stripe) {
+      // Rayas que se ven verticales en pantalla, sea cual sea el giro de la cámara.
+      const m = ctx.getTransform();
+      const det = m.a * m.d - m.b * m.c || 1;
+      const ang = Math.atan2(m.a / det, -m.c / det) - Math.PI / 2;
+      ctx.save();
+      ctx.clip();
+      ctx.rotate(ang);
+      ctx.fillStyle = stripe;
+      const w = (R * 2) / 5;
+      for (const k of [1, 3]) ctx.fillRect(-R + k * w, -R * 2, w, R * 4);
+      ctx.restore();
+      top();
+    }
     const edge = ctx.createRadialGradient(0, 0, R * 0.62, 0, 0, R * 1.02);
     edge.addColorStop(0, 'rgba(0,0,0,0)');
     edge.addColorStop(1, 'rgba(0,0,0,0.22)');
@@ -310,7 +328,8 @@ class Painter {
     }
     if (label) {
       const size = label.length <= 2 ? r * (keeper ? 0.9 : 1.05) : r * Math.max(0.5, (keeper ? 1.8 : 2.1) / label.length);
-      drawPrim(ctx, { t: 'text', x: 0, y: 0, text: label, size, bold: true, fill: isLight(color) ? '#111827' : '#ffffff' });
+      const dark = isLight(color) && (!stripe || isLight(stripe));
+      drawPrim(ctx, { t: 'text', x: 0, y: 0, text: label, size, bold: true, fill: dark ? '#111827' : '#ffffff', halo: stripe ? (dark ? 'rgba(255,255,255,0.9)' : 'rgba(17,24,39,0.85)') : undefined });
     }
     this.screen();
   }
@@ -319,7 +338,7 @@ class Painter {
   facing(it: SceneItem, o: PlayerObj) {
     const at = it.anchor!;
     const r = it.r!;
-    const color = it.color ?? '#dc2626';
+    const color = teamPaint(it.color ?? '#dc2626').base;
     if (o.facing !== undefined) {
       // Hacia dónde mira: una flecha pintada en el suelo.
       const a = (o.facing * Math.PI) / 180;

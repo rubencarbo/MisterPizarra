@@ -56,10 +56,13 @@ export const ACTION_BAR: PaletteItem[] = [
   { key: 'line:shot', label: msg('Tiro'), tool: 'line:shot', level: 'basic' },
 ];
 
-/** Portero que añade «Portero»: el del rojo y, si ya está, el del azul. */
+/**
+ * Portero que añade «Portero»: primero el de un equipo y el siguiente, el del
+ * rival (con su color). Siempre el del equipo que tiene menos porteros.
+ */
 export function nextKeeper(objects: { type: string; goalkeeper?: boolean; team?: TeamSide }[]): PlaceKind {
-  const has = (tm: TeamSide) => objects.some((o) => o.type === 'player' && o.goalkeeper && o.team === tm);
-  return !has('A') ? 'gk:A' : !has('B') ? 'gk:B' : 'gk:A';
+  const count = (tm: TeamSide) => objects.filter((o) => o.type === 'player' && o.goalkeeper && o.team === tm).length;
+  return count('A') <= count('B') ? 'gk:A' : 'gk:B';
 }
 
 /** El resto, agrupado en la hoja «Más». */

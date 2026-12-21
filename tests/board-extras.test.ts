@@ -150,3 +150,21 @@ describe('camisetas a rayas', () => {
     }
   });
 });
+
+describe('botón «Portero»', () => {
+  it('alterna: primero un equipo y después el rival, siempre el que tiene menos', async () => {
+    const { nextKeeper } = await import('../src/board/editor/palette');
+    let d = newBoard('t', 'tactic');
+    const seq: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const k = nextKeeper(d.objects);
+      seq.push(k);
+      d = { ...d, objects: [...d.objects, makePlayer(d, { x: 10 * i, y: 30 }, k.slice(3) as 'A' | 'B', true)] };
+    }
+    expect(seq).toEqual(['gk:A', 'gk:B', 'gk:A', 'gk:B']);
+    // Con solo el portero azul, el siguiente es el rojo.
+    const onlyB = newBoard('t', 'tactic');
+    onlyB.objects.push(makePlayer(onlyB, { x: 100, y: 34 }, 'B', true));
+    expect(nextKeeper(onlyB.objects)).toBe('gk:A');
+  });
+});

@@ -733,11 +733,29 @@ function drawGround(pt: Painter, pitchItem: SceneItem | undefined, width: number
 }
 
 // Caché del suelo: solo se repinta si cambia la cámara, el campo o el tamaño.
-let groundCache: { key: string; canvas: Canvas } | null = null;
+// La ampliación y el desplazamiento son una escala de la imagen en pantalla:
+// durante un gesto (pellizco, rueda) se reutiliza el suelo ya pintado,
+// escalado, y se repinta nítido al terminar.
+let groundCache: { key: string; s: number; tx: number; ty: number; canvas: Canvas } | null = null;
 
-function groundLayer(cam: Camera, pitchItem: SceneItem | undefined, width: number, height: number, dpr: number): Canvas | null {
-  const key = JSON.stringify([cam.s, cam.tx, cam.ty, cam.cx, cam.cy, cam.p3, width, height, dpr, pitchItem?.pitch, pitchItem?.prims.length]);
-  if (groundCache?.key === key) return groundCache.canvas;
+interface GroundLayer {
+  canvas: Canvas;
+  /** Escala y desplazamiento (en pantalla) con que se dibuja la imagen guardada. */
+  k: number;
+  ox: number;
+  oy: number;
+}
+
+function groundLayer(cam: Camera, pitchItem: SceneItem | undefined, width: number, height: number, dpr: number, fast: boolean): GroundLayer | null {
+  const key = JSON.stringify([cam.cx, cam.cy, cam.p3, width, height, dpr, pitchItem?.pitch, pitchItem?.prims.length]);
+  const g = groundCache;
+  if (g && g.key === key) {
+    if (g.s === cam.s && g.tx === cam.tx && g.ty === cam.ty) return { canvas: g.canvas, k: 1, ox: 0, oy: 0 };
+    if (fast) {
+      const k = cam.s / g.s;
+      return { canvas: g.canvas, k, ox: cam.tx - k * g.tx, oy: cam.ty - k * g.ty };
+    }
+  }
   const W = Math.max(1, Math.round(width * dpr));
   const H = Math.max(1, Math.round(height * dpr));
   const c = newCanvas(W, H);
@@ -745,9 +763,12 @@ function groundLayer(cam: Camera, pitchItem: SceneItem | undefined, width: numbe
   if (!c) return null;
   if (!ctx) return null;
   drawGround(new Painter(ctx, cam, dpr), pitchItem, width, height);
-  groundCache = { key, canvas: c };
-  return c;
+  groundCache = { key, s: cam.s, tx: cam.tx, ty: cam.ty, canvas: c };
+  return { canvas: c, k: 1, ox: 0, oy: 0 };
 }
+
+/** Durante un gesto, las fichas reutilizan la imagen de un tamaño parecido. */
+let fastSprites = false;
 
 // ------------------------------------------------------------------ escena
 
@@ -793,11 +814,26 @@ function drawCached(pt: Painter, key: string, at: Pt, r: number, ext: Ext, draw:
   const g = pt.P(at.x, at.y, 0);
   const rPx = r * cam.s * g.k;
   if (!(rPx > 1) || rPx > 300) return draw(pt, at);
-  const b = Math.round(Math.log(rPx) / STEP);
-  const bPx = Math.exp(b * STEP);
+  let b = Math.round(Math.log(rPx) / STEP);
   const q = cam.p3!;
-  const full = `${key}|${b}|${q.cy.toFixed(4)}|${q.sy.toFixed(4)}|${q.st.toFixed(4)}|${dpr}`;
+  const keyOf = (n: number) => `${key}|${n}|${q.cy.toFixed(4)}|${q.sy.toFixed(4)}|${q.st.toFixed(4)}|${dpr}`;
+  let full = keyOf(b);
   let sp = sprites.get(full);
+  if (!sp && fastSprites) {
+    // En pleno gesto no se preparan imágenes nuevas: se escala la más parecida.
+    for (let d = 1; d <= 24 && !sp; d++) {
+      for (const n of [b + d, b - d]) {
+        const hit = sprites.get(keyOf(n));
+        if (hit) {
+          sp = hit;
+          b = n;
+          full = keyOf(n);
+          break;
+        }
+      }
+    }
+  }
+  const bPx = Math.exp(b * STEP);
   if (sp) {
     sprites.delete(full);
     sprites.set(full, sp);
@@ -822,15 +858,23 @@ function drawCached(pt: Painter, key: string, at: Pt, r: number, ext: Ext, draw:
 }
 
 /** Dibuja la escena en perspectiva (la cámara debe tener `p3`). */
-export function drawScene3D(ctx: Ctx, items: SceneItem[], cam: Camera, width: number, height: number, dpr = 1) {
+export function drawScene3D(ctx: Ctx, items: SceneItem[], cam: Camera, width: number, height: number, dpr = 1, fast = false) {
   const pt = new Painter(ctx, cam, dpr);
   const pitchItem = items.find((i) => i.type === 'pitch');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   ctx.globalAlpha = 1;
-  const layer = groundLayer(cam, pitchItem, width, height, dpr);
-  if (layer) ctx.drawImage(layer as CanvasImageSource, 0, 0, width, height);
-  else drawGround(pt, pitchItem, width, height);
+  fastSprites = fast;
+  const layer = groundLayer(cam, pitchItem, width, height, dpr, fast);
+  if (layer) {
+    const { k, ox, oy } = layer;
+    // Al alejar en pleno gesto, lo que aún no está pintado es grada.
+    if (k !== 1 && (ox > 0 || oy > 0 || ox + width * k < width || oy + height * k < height)) {
+      ctx.fillStyle = pitchItem?.pitch?.theme === 'grass' ? '#2a2f34' : pitchItem?.pitch ? themeOf(pitchItem.pitch).bg : '#2a2f34';
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.drawImage(layer.canvas as CanvasImageSource, ox, oy, width * k, height * k);
+  } else drawGround(pt, pitchItem, width, height);
 
   const solids: SceneItem[] = [];
   const texts: SceneItem[] = [];
@@ -890,6 +934,7 @@ export function drawScene3D(ctx: Ctx, items: SceneItem[], cam: Camera, width: nu
     pt.billboard(it.prims, it.anchor!);
   }
   ctx.globalAlpha = 1;
+  fastSprites = false;
   pt.screen();
 }
 

@@ -79,7 +79,7 @@ function armedHint(tool: Tool): string {
 }
 
 const COLORS = ['#ffffff', '#111827', '#facc15', '#f97316', '#ef4444', '#3b82f6', '#22c55e'];
-const SPEEDS = [1, 2, 0.5];
+const SPEEDS = [1, 2, 0.5, 0.25];
 
 export function BoardStudio({
   initial,
@@ -155,6 +155,8 @@ export function BoardStudio({
     };
     setView(v);
     if (viewRef) viewRef.current = v;
+    // Con dos dedos en cualquier parte del editor, la página no se mueve ni se amplía.
+    const detach = v.attachGestureArea(rootRef.current!);
     const unsub = v.subscribe(force);
     const ro = new ResizeObserver(() => force());
     ro.observe(hostRef.current!);
@@ -163,6 +165,7 @@ export function BoardStudio({
       window.clearTimeout(timer);
       window.clearTimeout(flashTimer.current);
       unsub();
+      detach();
       ro.disconnect();
       v.destroy();
       if (viewRef) viewRef.current = null;
@@ -974,15 +977,15 @@ function ZoomControls({ v }: { v: BoardView }) {
   const zoomed = Math.abs(v.zoom - 1) > 0.01 || v.pan.x !== 0 || v.pan.y !== 0;
   return (
     <div className="st-zoom">
-      <button onClick={() => v.zoomBy(0.8)} aria-label={t('Alejar')} title={t('Alejar')}>
+      <button onClick={() => v.zoomBy(0.7, undefined, true)} aria-label={t('Alejar')} title={t('Alejar')}>
         <Icon name="minus" size={18} />
       </button>
       {zoomed && (
-        <button onClick={() => v.fit()} aria-label={t('Ver todo el campo')} title={t('Ver todo el campo')}>
+        <button onClick={() => v.fit(true)} aria-label={t('Ver todo el campo')} title={t('Ver todo el campo')}>
           <Icon name="fit" size={18} />
         </button>
       )}
-      <button onClick={() => v.zoomBy(1.25)} aria-label={t('Acercar')} title={t('Acercar')}>
+      <button onClick={() => v.zoomBy(1.45, undefined, true)} aria-label={t('Acercar')} title={t('Acercar')}>
         <Icon name="plus" size={18} />
       </button>
     </div>

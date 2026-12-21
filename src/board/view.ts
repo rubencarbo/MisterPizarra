@@ -155,6 +155,11 @@ function placeSlots(kind: PlaceKind): Slot[] {
 const MIN_TOKEN_PX = { coarse: 13, fine: 10 };
 /** Lo que hay que dejar pulsada una ficha para abrir su menú (ms). */
 export const HOLD_MS = 480;
+/** Tamaños de ficha que se recorren con los botones rápidos. */
+export const TOKEN_SIZES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75];
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 8;
+const clampZoom = (z: number) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
 /** Lo que puede moverse el dedo sin que cuente como arrastre (px). */
 const SLOP = { touch: 8, mouse: 3 };
 const coarsePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -206,6 +211,14 @@ export class BoardView {
   frameIndex = 0;
   zoom = 1;
   pan: Pt = { x: 0, y: 0 };
+  /** Hasta cuándo (performance.now) se dibuja en modo rápido: hay un gesto de zoom en curso. */
+  private gestureUntil = 0;
+  private sharpTimer: number | undefined;
+  private zoomAnim = 0;
+  private emitTimer: number | undefined;
+  /** Toques en modo ver (doble toque = acercar / ver todo). */
+  private viewTap: { sp: Pt; t: number } | null = null;
+  private lastViewTap: { sp: Pt; t: number } | null = null;
   playing = false;
   time = 0;
   speed = 1;
@@ -245,7 +258,10 @@ export class BoardView {
 
   destroy() {
     cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.zoomAnim);
     window.clearTimeout(this.holdTimer);
+    window.clearTimeout(this.sharpTimer);
+    window.clearTimeout(this.emitTimer);
     this.ro.disconnect();
     this.canvas.remove();
     this.listeners.clear();
@@ -639,20 +655,92 @@ export class BoardView {
 
   // ------------------------------------------------------------------ cámara
 
-  zoomBy(f: number, focus?: Pt) {
-    const nz = Math.max(0.5, Math.min(8, this.zoom * f));
+  /**
+   * Amplía (f > 1) o aleja alrededor de un punto de la pantalla. Con
+   * `animate`, el cambio es una transición corta y suave (botones, doble toque).
+   */
+  zoomBy(f: number, focus?: Pt, animate = false) {
+    const nz = clampZoom(this.zoom * f);
     const c = focus ?? { x: this.width / 2, y: this.height / 2 };
-    this.pan = zoomAround(this.camPitch, this.width, this.height, this.zoom, this.pan, nz, c, this.view3d);
+    if (animate) return this.animateView(nz, null, c);
+    cancelAnimationFrame(this.zoomAnim);
+    this.pan = this.clampPan(nz, zoomAround(this.camPitch, this.width, this.height, this.zoom, this.pan, nz, c, this.view3d));
     this.zoom = nz;
     this.invalidate();
     this.emit();
   }
 
-  fit() {
+  /** Vuelve a ver todo (con una transición suave si se pide). */
+  fit(animate = false) {
+    if (animate) return this.animateView(1, { x: 0, y: 0 });
+    cancelAnimationFrame(this.zoomAnim);
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
     this.invalidate();
     this.emit();
+  }
+
+  /**
+   * Transición de la cámara hasta un zoom y un desplazamiento (o, con `focus`,
+   * manteniendo quieto ese punto de la pantalla). ~240 ms con frenada suave.
+   */
+  private animateView(z: number, pan: Pt | null, focus?: Pt) {
+    cancelAnimationFrame(this.zoomAnim);
+    const z0 = this.zoom;
+    const p0 = { ...this.pan };
+    const target = pan ?? this.clampPan(z, zoomAround(this.camPitch, this.width, this.height, z0, p0, z, focus!, this.view3d));
+    const t0 = performance.now();
+    const ms = 240;
+    const step = (now: number) => {
+      const u = Math.min(1, (now - t0) / ms);
+      const e = 1 - Math.pow(1 - u, 3);
+      const zi = z0 * Math.pow(z / z0, e);
+      if (focus && !pan) {
+        // El punto bajo el dedo (o el centro) no se mueve durante la transición.
+        const base = zoomAround(this.camPitch, this.width, this.height, z0, p0, zi, focus, this.view3d);
+        const end = zoomAround(this.camPitch, this.width, this.height, z0, p0, z, focus, this.view3d);
+        this.pan = { x: base.x + (target.x - end.x) * e, y: base.y + (target.y - end.y) * e };
+      } else this.pan = { x: p0.x + (target.x - p0.x) * e, y: p0.y + (target.y - p0.y) * e };
+      this.zoom = zi;
+      if (u < 1) {
+        this.markGesture(80);
+        if (!this.playing) this.draw();
+        this.zoomAnim = requestAnimationFrame(step);
+      } else {
+        this.zoom = z;
+        this.pan = target;
+        this.gestureUntil = 0;
+        this.invalidate();
+        this.emit();
+      }
+    };
+    this.zoomAnim = requestAnimationFrame(step);
+  }
+
+  /**
+   * Mientras dura un gesto de zoom la vista 3D se dibuja en modo rápido
+   * (reutiliza lo ya pintado); al parar ~150 ms se repinta nítida.
+   */
+  private markGesture(ms = 150) {
+    this.gestureUntil = performance.now() + ms;
+    window.clearTimeout(this.sharpTimer);
+    this.sharpTimer = window.setTimeout(() => this.invalidate(), ms + 30);
+  }
+
+  /** El campo nunca se pierde de vista: su centro visible queda dentro de lo que se ve. */
+  private clampPan(z: number, pan: Pt): Pt {
+    if (z <= 1) return z === 1 ? { x: 0, y: 0 } : pan;
+    // A zoom z, el contenido ocupa z veces la pantalla: no se deja un hueco
+    // mayor que media pantalla por ningún lado.
+    const mx = (this.width * (z - 1)) / 2 + this.width * 0.35;
+    const my = (this.height * (z - 1)) / 2 + this.height * 0.35;
+    return { x: Math.max(-mx, Math.min(mx, pan.x)), y: Math.max(-my, Math.min(my, pan.y)) };
+  }
+
+  /** Doble toque en modo ver: acerca ahí; si ya está cerca, vuelve a ver todo. */
+  private toggleZoomAt(sp: Pt) {
+    if (this.zoom > 1.4) this.fit(true);
+    else this.zoomBy(2.2 / this.zoom, sp, true);
   }
 
   /** Hay un gesto u operación en curso (arrastre, dibujo, pellizco…). */
@@ -901,9 +989,10 @@ export class BoardView {
     let doc = draft ? { ...this.doc, objects: [...this.doc.objects, draft] } : this.doc;
     // En pantallas pequeñas las fichas no bajan de un tamaño legible y fácil
     // de tocar (solo en pantalla: la exportación usa el tamaño real).
-    const minPx = coarsePointer() ? MIN_TOKEN_PX.coarse : MIN_TOKEN_PX.fine;
-    const px = tokenRadius(doc.pitch) * this.cam.s;
-    if (px > 0 && px < minPx) doc = { ...doc, pitch: { ...doc.pitch, tokenScale: (doc.pitch.tokenScale || 1) * (minPx / px) } };
+    // El tamaño elegido (fichas más pequeñas o más grandes) se aplica sobre ese mínimo.
+    const r1 = tokenRadius({ ...doc.pitch, tokenScale: 1 });
+    const shown = this.radiusOnScreen(doc.pitch);
+    if (r1 > 0 && Math.abs(shown / r1 - (doc.pitch.tokenScale || 1)) > 1e-6) doc = { ...doc, pitch: { ...doc.pitch, tokenScale: shown / r1 } };
     // En 3D, además, fichas más grandes y flechas más gruesas.
     if (this.view3d) doc = docFor3D(doc);
     this.scene = buildScene(doc, {
@@ -917,7 +1006,8 @@ export class BoardView {
 
   draw() {
     this.buildScene();
-    (this.cam.p3 ? drawScene3D : drawScene)(this.ctx, this.scene, this.cam, this.width, this.height, this.dpr);
+    if (this.cam.p3) drawScene3D(this.ctx, this.scene, this.cam, this.width, this.height, this.dpr, performance.now() < this.gestureUntil);
+    else drawScene(this.ctx, this.scene, this.cam, this.width, this.height, this.dpr);
     if (this.editable && !this.playing) this.drawOverlay();
   }
 
@@ -1077,6 +1167,8 @@ export class BoardView {
       if (this.opBase) this.doc = this.opBase;
       this.selection = this.selBefore;
       const [a, b] = [...this.pointers.values()];
+      cancelAnimationFrame(this.zoomAnim);
+      this.viewTap = null;
       this.op = { k: 'pinch', d0: Math.max(10, dist(a, b)), mid0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, zoom0: this.zoom, pan0: { ...this.pan } };
       this.opBase = null;
       this.invalidate();
@@ -1106,7 +1198,11 @@ export class BoardView {
       this.op = { k: 'pan', startScreen: sp, startPan: { ...this.pan }, moved: false, tapId: undefined };
       return;
     }
-    if (!this.editable || this.playing) return;
+    if (!this.editable) {
+      if (this.pointers.size === 1) this.viewTap = { sp, t: performance.now() };
+      return;
+    }
+    if (this.playing) return;
 
     const t = this.tool;
     this.opBase = this.doc;
@@ -1205,10 +1301,13 @@ export class BoardView {
       const [a, b] = [...this.pointers.values()];
       const d = dist(a, b);
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const nz = Math.max(0.5, Math.min(8, (op.zoom0 * d) / op.d0));
+      // Más allá de los límites cuesta más (como al estirar una goma).
+      const raw = (op.zoom0 * d) / op.d0;
+      const nz = raw < ZOOM_MIN ? ZOOM_MIN * Math.pow(raw / ZOOM_MIN, 0.35) : raw > ZOOM_MAX ? ZOOM_MAX * Math.pow(raw / ZOOM_MAX, 0.35) : raw;
       const base = zoomAround(this.camPitch, this.width, this.height, op.zoom0, op.pan0, nz, op.mid0, this.view3d);
       this.zoom = nz;
       this.pan = { x: base.x + (mid.x - op.mid0.x), y: base.y + (mid.y - op.mid0.y) };
+      this.markGesture();
       this.invalidate();
       return;
     }
@@ -1443,16 +1542,50 @@ export class BoardView {
     if (this.op?.k === 'pinch') {
       if (this.pointers.size === 0) {
         this.op = null;
+        this.settleView();
         this.emit();
       }
       return;
     }
+    // Doble toque en modo ver.
+    const vt = this.viewTap;
+    this.viewTap = null;
+    if (!this.editable && vt && this.pointers.size === 0) {
+      const sp = this.local(e);
+      const now = performance.now();
+      if (dist(sp, vt.sp) < 14 && now - vt.t < 350) {
+        const lt = this.lastViewTap;
+        if (lt && now - lt.t < 380 && dist(sp, lt.sp) < 40) {
+          this.lastViewTap = null;
+          this.toggleZoomAt(sp);
+        } else this.lastViewTap = { sp, t: now };
+      }
+    }
     if (this.pointers.size === 0) this.finishOp();
   };
+
+  /** Al soltar: si quedó demasiado lejos o fuera de los límites, vuelve con suavidad. */
+  private settleView() {
+    const z = this.zoom;
+    if (z < 0.98) return this.fit(true);
+    const cz = clampZoom(z);
+    const pan = this.clampPan(cz, cz === z ? this.pan : zoomAround(this.camPitch, this.width, this.height, z, this.pan, cz, { x: this.width / 2, y: this.height / 2 }, this.view3d));
+    if (cz !== z || pan.x !== this.pan.x || pan.y !== this.pan.y) this.animateView(cz, pan);
+    else this.invalidate();
+  }
 
   private onCancel = (e: PointerEvent) => {
     window.clearTimeout(this.holdTimer);
     this.pointers.delete(e.pointerId);
+    this.viewTap = null;
+    if (this.op?.k === 'pinch') {
+      if (this.pointers.size === 0) {
+        this.op = null;
+        this.settleView();
+        this.emit();
+      }
+      return;
+    }
     if (this.opBase) this.doc = this.opBase;
     this.op = null;
     this.opBase = null;
@@ -1465,8 +1598,55 @@ export class BoardView {
     // Ctrl + rueda (o pellizco en el trackpad, que llega con ctrlKey) amplía.
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    this.zoomBy(Math.exp(-e.deltaY * 0.01), this.local(e));
+    cancelAnimationFrame(this.zoomAnim);
+    const nz = clampZoom(this.zoom * Math.exp(-e.deltaY * 0.01));
+    this.pan = this.clampPan(nz, zoomAround(this.camPitch, this.width, this.height, this.zoom, this.pan, nz, this.local(e), this.view3d));
+    this.zoom = nz;
+    this.markGesture();
+    this.invalidate();
+    // Los botones (ver todo…) se actualizan al parar, no en cada paso de la rueda.
+    window.clearTimeout(this.emitTimer);
+    this.emitTimer = window.setTimeout(() => this.emit(), 160);
   };
+
+  /**
+   * Zona del gesto (normalmente todo el editor): con dos dedos y alguno en
+   * ella, la página no se desplaza ni se amplía, aunque los dedos salgan del
+   * césped o caigan sobre un botón o fuera del editor; ese dedo pasa a la
+   * pizarra y el pellizco sigue.
+   */
+  attachGestureArea(el: HTMLElement): () => void {
+    const inside = (t: EventTarget | null) => t instanceof Node && el.contains(t);
+    const guard = (e: TouchEvent) => {
+      if (!e.cancelable) return;
+      // En modo ver, un dedo solo desplaza la página (como siempre).
+      const busy = this.op?.k === 'pinch' || (this.editable && this.pointers.size > 0);
+      if (busy || (e.touches.length >= 2 && [...e.touches].some((t) => inside(t.target)))) e.preventDefault();
+    };
+    const gesture = (e: Event) => {
+      if (this.op?.k === 'pinch' || this.pointers.size > 0 || inside(e.target)) e.preventDefault();
+    };
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || e.target === this.canvas || !this.pointers.size) return;
+      // Segundo dedo fuera del lienzo (botones, márgenes, resto de la página): se suma al pellizco.
+      e.preventDefault();
+      e.stopPropagation();
+      this.onDown(e);
+    };
+    const doc = el.ownerDocument;
+    doc.addEventListener('touchstart', guard, { passive: false });
+    doc.addEventListener('touchmove', guard, { passive: false });
+    doc.addEventListener('gesturestart', gesture);
+    doc.addEventListener('gesturechange', gesture);
+    doc.addEventListener('pointerdown', down, { capture: true });
+    return () => {
+      doc.removeEventListener('touchstart', guard);
+      doc.removeEventListener('touchmove', guard);
+      doc.removeEventListener('gesturestart', gesture);
+      doc.removeEventListener('gesturechange', gesture);
+      doc.removeEventListener('pointerdown', down, { capture: true });
+    };
+  }
 
   private updateCursor() {
     const t = this.tool;
@@ -1517,12 +1697,32 @@ export class BoardView {
   }
 
   /** Radio de ficha tal como se ve (en metros), con el mínimo de pantalla aplicado. */
+  /**
+   * Radio (m) con que se ven las fichas: el normal, sin bajar de un mínimo
+   * legible en pantalla, por el tamaño elegido (`tokenScale`).
+   */
+  private radiusOnScreen(pitch: PitchSettings): number {
+    const user = pitch.tokenScale || 1;
+    const r1 = tokenRadius({ ...pitch, tokenScale: 1 });
+    const s = this.cam?.s;
+    if (!s) return r1 * user;
+    const min = (coarsePointer() ? MIN_TOKEN_PX.coarse : MIN_TOKEN_PX.fine) / s;
+    return Math.max(Math.max(r1, min) * user, 7 / s);
+  }
+
   private shownTokenRadius(): number {
     const k = this.view3d ? tokenScale3D(this.doc.pitch) : 1;
-    const r = tokenRadius(this.doc.pitch);
-    const s = this.cam?.s;
-    if (!s) return r * k;
-    return Math.max(r, (coarsePointer() ? MIN_TOKEN_PX.coarse : MIN_TOKEN_PX.fine) / s) * k;
+    return this.radiusOnScreen(this.doc.pitch) * k;
+  }
+
+  /** Tamaño de las fichas (1 = normal): un paso más grande (+1) o más pequeño (−1). */
+  stepTokenSize(dir: 1 | -1): number {
+    const cur = this.doc.pitch.tokenScale || 1;
+    const i = TOKEN_SIZES.findIndex((x) => x >= cur - 1e-6);
+    const at = i < 0 ? TOKEN_SIZES.length - 1 : TOKEN_SIZES[i] > cur + 1e-6 && dir > 0 ? i - 1 : i;
+    const next = TOKEN_SIZES[Math.max(0, Math.min(TOKEN_SIZES.length - 1, at + dir))];
+    if (next !== cur) this.mutate((d) => ({ ...d, pitch: { ...d.pitch, tokenScale: next } }));
+    return next;
   }
 
   /** Radio de ficha actual en píxeles (útil para la interfaz). */

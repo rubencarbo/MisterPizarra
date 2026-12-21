@@ -70,7 +70,7 @@ function primHit(p: Prim, pt: Pt, tol: number): boolean {
 
 export function itemHit(it: SceneItem, pt: Pt, tol: number, rot: number): boolean {
   const local = toItemSpace(it, pt, rot);
-  return it.prims.some((p) => primHit(p, local, tol));
+  return it.prims.some((p) => !p.deco && primHit(p, local, tol));
 }
 
 /** Devuelve el id del objeto más alto bajo el punto (o null). */

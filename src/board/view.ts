@@ -1015,7 +1015,7 @@ export class BoardView {
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const accent = '#38bdf8';
+    const accent = '#ffd23f';
     for (const id of this.selection) {
       const it = this.scene.find((s) => s.id === id);
       const o = getObj(this.doc, id);
@@ -1026,10 +1026,17 @@ export class BoardView {
       const y = b.y - 4;
       const w = b.w + 8;
       const h = b.h + 8;
-      ctx.setLineDash([5, 4]);
-      ctx.lineWidth = 1.5;
+      // Marco redondeado con un halo oscuro: se ve sobre el césped y sobre cualquier color.
+      const rr = Math.min(12, w / 2, h / 2);
+      ctx.setLineDash(o.locked ? [5, 4] : []);
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, rr);
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = 'rgba(6,12,8,0.35)';
+      ctx.stroke();
+      ctx.lineWidth = 2;
       ctx.strokeStyle = o.locked ? '#94a3b8' : accent;
-      ctx.strokeRect(x, y, w, h);
+      ctx.stroke();
       if (o.locked) {
         ctx.setLineDash([]);
         ctx.fillStyle = '#94a3b8';
@@ -1051,7 +1058,7 @@ export class BoardView {
     }
     if (this.op?.k === 'marquee') {
       const r = normRect(toScreen(this.cam, this.op.start), toScreen(this.cam, this.op.cur));
-      ctx.fillStyle = 'rgba(56,189,248,0.12)';
+      ctx.fillStyle = 'rgba(255,210,63,0.12)';
       ctx.strokeStyle = accent;
       ctx.lineWidth = 1;
       ctx.fillRect(r.x, r.y, r.w, r.h);

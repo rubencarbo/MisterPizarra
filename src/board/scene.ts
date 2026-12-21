@@ -28,6 +28,8 @@ interface Style {
   dash?: number[];
   opacity?: number;
   round?: boolean;
+  /** Solo decoración (sombras): no cuenta para tocar ni para el recuadro de selección. */
+  deco?: boolean;
 }
 
 export type Prim =
@@ -146,7 +148,7 @@ export const REAL_SIZE_EQUIPMENT = new Set<EquipmentObj['kind']>(['goal', 'minig
 // ---------------------------------------------------------------------------
 
 const THEMES = {
-  grass: { bg: '#2c7a3a', field: '#378b45', stripe: '#3c9649', line: 'rgba(255,255,255,0.92)', grid: 'rgba(255,255,255,0.13)' },
+  grass: { bg: '#21582f', field: '#2a6e3b', stripe: '#317a43', line: 'rgba(255,255,255,0.9)', grid: 'rgba(255,255,255,0.12)' },
   light: { bg: '#e2e8f0', field: '#ffffff', stripe: '#ffffff', line: '#64748b', grid: 'rgba(15,23,42,0.08)' },
   dark: { bg: '#0b1220', field: '#16233a', stripe: '#1a2942', line: 'rgba(226,232,240,0.75)', grid: 'rgba(226,232,240,0.08)' },
 };
@@ -290,12 +292,32 @@ function stripePrims(x: number, y: number, halfW: number, hh: HalfHeight, color:
   return out;
 }
 
+/** Sombra de una ficha: su misma forma, algo desplazada hacia abajo, en dos capas (borde suave). */
+function tokenShadow(o: PlayerObj, x: number, y: number, r: number): Prim[] {
+  const out: Prim[] = [];
+  for (const [grow, alpha] of [
+    [1.12, 0.13],
+    [1.0, 0.22],
+  ] as const) {
+    const dy = r * 0.2;
+    const fill = `rgba(4,12,7,${alpha})`;
+    if (o.goalkeeper) out.push({ t: 'poly', pts: hexPts(x, y + dy, r * 1.14 * grow), closed: true, fill, deco: true });
+    else if (o.team === 'C') {
+      const sq = r * 0.95 * grow;
+      out.push({ t: 'rect', x: x - sq, y: y + dy - sq, w: sq * 2, h: sq * 2, rx: r * 0.4, fill, deco: true });
+    } else out.push({ t: 'circle', x, y: y + dy, r: r * grow, fill, deco: true });
+  }
+  return out;
+}
+
 function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
   const r = tokenRadius(doc.pitch);
   const paint = teamPaint(o.fill || doc.teamColors[o.team] || DEFAULT_TEAM_COLORS[o.team]);
   const color = paint.base;
   const prims: Prim[] = [];
   const { x, y } = at;
+  // Sombra suave bajo la ficha: la levanta del césped.
+  prims.push(...tokenShadow(o, x, y, r));
   if (o.facing !== undefined) {
     const a = (o.facing * Math.PI) / 180;
     const tip = { x: x + Math.cos(a) * r * 1.75, y: y + Math.sin(a) * r * 1.75 };
@@ -325,7 +347,7 @@ function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
       prims.push({ t: 'circle', x, y, r, stroke: line, sw: r * 0.14 });
     }
     if (o.showLabel && o.label) {
-      const size = o.label.length <= 2 ? r * 1.05 : r * Math.max(0.55, 2.1 / o.label.length);
+      const size = o.label.length <= 2 ? r * 1.18 : r * Math.max(0.6, 2.4 / o.label.length);
       const dark = isLightColor(color) && isLightColor(stripe);
       prims.push({ t: 'text', x, y, text: o.label, size, fill: dark ? '#111827' : '#ffffff', halo: dark ? 'rgba(255,255,255,0.9)' : 'rgba(17,24,39,0.85)', bold: true });
     }
@@ -346,7 +368,7 @@ function playerPrims(o: PlayerObj, at: Pt, doc: BoardDoc): Prim[] {
       prims.push({ t: 'circle', x, y, r, fill: color, stroke: edge, sw: r * 0.14 });
     }
     if (o.showLabel && o.label) {
-      const size = o.label.length <= 2 ? r * 1.05 : r * Math.max(0.55, 2.1 / o.label.length);
+      const size = o.label.length <= 2 ? r * 1.18 : r * Math.max(0.6, 2.4 / o.label.length);
       prims.push({ t: 'text', x, y, text: o.label, size, fill: textColor, bold: true });
     }
   }
@@ -365,6 +387,7 @@ function ballPrims(at: Pt, doc: BoardDoc): Prim[] {
     pent.push(at.x + Math.cos(a) * r * 0.42, at.y + Math.sin(a) * r * 0.42);
   }
   return [
+    { t: 'circle', x: at.x, y: at.y + r * 0.22, r: r * 1.05, fill: 'rgba(4,12,7,0.28)', deco: true },
     { t: 'circle', x: at.x, y: at.y, r, fill: '#ffffff', stroke: '#111827', sw: r * 0.16 },
     { t: 'poly', pts: pent, closed: true, fill: '#111827' },
   ];
@@ -706,6 +729,7 @@ export function itemBounds(it: SceneItem): Rect | null {
     y1 = Math.max(y1, y + pad);
   };
   for (const p of it.prims) {
+    if (p.deco) continue;
     const pad = (p.sw ?? 0) / 2;
     switch (p.t) {
       case 'circle':

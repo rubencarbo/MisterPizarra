@@ -99,6 +99,24 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
   Hay borrador local ante cierres inesperados y guardado automático con espera
   de ~1 s.
 
+### Rendimiento del zoom y aspecto del campo
+
+- El pellizco cambia solo la cámara (escala y desplazamiento). En 2D cada
+  redibujo cuesta unos 3 ms incluso con la CPU frenada ×4. En 3D el suelo con
+  gradas y grano costaba ~18 ms: durante el gesto se reutiliza la última
+  imagen del suelo escalada (la cámara es afín entre dos zooms) y las fichas
+  se toman de la imagen guardada de tamaño más próximo; al soltar se redibuja
+  nítido. Pasó de ~77 ms a ~17 ms por fotograma con la CPU ×4.
+- Los dedos se siguen con escuchas a nivel de documento (no pasivas) que solo
+  bloquean el desplazamiento de la página mientras hay gesto en la pizarra:
+  con un dedo, en modo ver, la página se sigue desplazando.
+- El césped lleva grano (un mosaico de ruido de 96 px pegado al campo) y una
+  luz radial suave en pantalla; las fichas, una sombra de dos capas marcada
+  como decoración (`deco`): no cuenta para tocar ni para el recuadro de
+  selección. Los dorsales usan Barlow Condensed si la página la tiene
+  cargada (la demo); si no, la letra del sistema. Al cargar la letra se
+  vacían las imágenes guardadas del 3D y se redibuja.
+
 ## Exportación de vídeo: Mediabunny + WebCodecs
 
 - **Mediabunny** (código abierto) codifica con WebCodecs fotograma a fotograma,

@@ -1117,4 +1117,9 @@ export const CA: Record<string, string> = {
   "Guardar como nueva": "Desa com a nova",
   "Guardar cambios": "Desa els canvis",
   "Formación": "Formació",
+  "Fichas más pequeñas": "Fitxes més petites",
+  "Fichas más grandes": "Fitxes més grans",
+  "Tamaño de las fichas: {n} %. Toca para volver al normal": "Mida de les fitxes: {n} %. Toca per tornar a la normal",
+  "Volver al tamaño normal": "Tornar a la mida normal",
+  "Fichas al {n} %": "Fitxes al {n} %",
 };

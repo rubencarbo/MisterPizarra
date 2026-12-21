@@ -10,7 +10,7 @@
  */
 import type { BoardObject, EquipmentObj, PitchSettings, PlayerObj, Pt } from './model';
 import { PITCH_L, PITCH_W, project, type Camera, type Rect } from './geometry';
-import { drawPrim } from './render-canvas';
+import { drawPrim, noiseTile } from './render-canvas';
 import { teamPaint, themeOf, type Prim, type SceneItem } from './scene';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -577,33 +577,6 @@ function grassRect(p: PitchSettings): Rect {
   return { x: -11, y: -9, w: PITCH_L + 22, h: PITCH_W + 18 };
 }
 
-let noise: Canvas | null | undefined;
-function noiseTile(): Canvas | null {
-  if (noise !== undefined) return noise;
-  noise = null;
-  try {
-    const n = 96;
-    const c: Canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(n, n) : Object.assign(document.createElement('canvas'), { width: n, height: n });
-    const x = c.getContext('2d') as Ctx | null;
-    if (!x) return null;
-    const img = x.createImageData(n, n);
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < n * n; i++) {
-      const v = rnd();
-      const light = v > 0.5;
-      img.data[i * 4] = light ? 255 : 0;
-      img.data[i * 4 + 1] = light ? 255 : 0;
-      img.data[i * 4 + 2] = light ? 255 : 0;
-      img.data[i * 4 + 3] = Math.round(Math.abs(v - 0.5) * 2 * 14);
-    }
-    x.putImageData(img, 0, 0);
-    noise = c;
-  } catch {
-    noise = null;
-  }
-  return noise;
-}
 
 const GRASS_3D = { base: '#23602a', stripe: '#2c6c32', line: '#ffffff' };
 
@@ -792,6 +765,10 @@ interface Sprite {
   ay: number;
 }
 const sprites = new Map<string, Sprite>();
+/** Vacía las imágenes guardadas (p. ej. cuando acaba de cargar la letra de los dorsales). */
+export function clearSprites3D() {
+  sprites.clear();
+}
 const SPRITE_MAX = 300;
 /** Los tamaños se redondean a pasos del 4 % (escalar tan poco no se nota). */
 const STEP = Math.log(1.04);

@@ -19,9 +19,10 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { BoardDoc, BoardObject, EquipmentObj, LineObj, PitchSettings, PlayerObj, Pt, TeamSide, TextObj } from '../model';
-import { BoardView, type ActionInfo, type PlaceKind, type Tool } from '../view';
+import { BoardView, TOKEN_SIZES, type ActionInfo, type PlaceKind, type Tool } from '../view';
 import { clearKeyframe, groupObjects, reorder, ungroupObjects } from '../ops';
 import { DEFAULT_TEAM_COLORS, LINE_KIND_DEFAULTS, isLightColor } from '../scene';
+import { clearSprites3D } from '../render-3d';
 import { savePreferredTeamColors } from '../factory';
 import { VIEW_LABELS } from '../geometry';
 import type { Complexity } from '../../domain/types';
@@ -157,6 +158,13 @@ export function BoardStudio({
     if (viewRef) viewRef.current = v;
     // Con dos dedos en cualquier parte del editor, la página no se mueve ni se amplía.
     const detach = v.attachGestureArea(rootRef.current!);
+    // La letra de los dorsales llega de la red: al cargarse se vuelve a dibujar.
+    let alive = true;
+    document.fonts?.ready.then(() => {
+      if (!alive) return;
+      clearSprites3D();
+      v.invalidate();
+    });
     const unsub = v.subscribe(force);
     const ro = new ResizeObserver(() => force());
     ro.observe(hostRef.current!);
@@ -164,6 +172,7 @@ export function BoardStudio({
     return () => {
       window.clearTimeout(timer);
       window.clearTimeout(flashTimer.current);
+      alive = false;
       unsub();
       detach();
       ro.disconnect();
@@ -276,10 +285,11 @@ export function BoardStudio({
           <button className="st-btn" onClick={() => v.redo()} disabled={!v.canRedo} aria-label={t('Rehacer')} title={t('Rehacer')}>
             <Icon name="redo" />
           </button>
-          <button className={'st-btn text' + (sheet === 'pitch' ? ' on' : '')} onClick={() => setSheet(sheet === 'pitch' ? null : 'pitch')} aria-expanded={sheet === 'pitch'}>
-            <Icon name="grid" /> {t('Campo')}
+          <button className={'st-btn text' + (sheet === 'pitch' ? ' on' : '')} onClick={() => setSheet(sheet === 'pitch' ? null : 'pitch')} aria-expanded={sheet === 'pitch'} aria-label={t('Campo')} title={t('Campo')}>
+            <Icon name="grid" /> <span className="st-top-lbl">{t('Campo')}</span>
           </button>
           <span className="st-grow" />
+          <SizeControl v={v} className="st-size" say={say} />
           {onEditingChange && (
             <button className="st-btn primary text" onClick={() => onEditingChange(false)}>
               <Icon name="check" /> {t('Listo')}
@@ -304,7 +314,7 @@ export function BoardStudio({
         )}
         {v && <RotateButton v={v} canEdit={canEdit} />}
         {v && <ZoomControls v={v} />}
-        {sheet === 'pitch' && v && <PitchSheet v={v} onClose={() => setSheet(null)} />}
+        {sheet === 'pitch' && v && <PitchSheet v={v} say={say} onClose={() => setSheet(null)} />}
         {sheet === 'more' && v && (
           <MoreSheet level={level} colors={doc.teamColors ?? DEFAULT_TEAM_COLORS} onPlace={(k) => place(k)} onArm={armFromMore} onClose={() => setSheet(null)} />
         )}
@@ -885,7 +895,7 @@ function LabelInput({ initial, max, numeric, onDone }: { initial: string; max: n
 // Campo, zoom y reproducción
 // ---------------------------------------------------------------------------
 
-function PitchSheet({ v, onClose }: { v: BoardView; onClose: () => void }) {
+function PitchSheet({ v, say, onClose }: { v: BoardView; say: (s: string) => void; onClose: () => void }) {
   const p = v.doc.pitch;
   const set = (patch: Partial<PitchSettings>) => {
     v.mutate((d) => ({ ...d, pitch: { ...d.pitch, ...patch } }));
@@ -916,11 +926,7 @@ function PitchSheet({ v, onClose }: { v: BoardView; onClose: () => void }) {
         ['free', VIEW_LABELS.free],
       ])}
       <h4>{t('Tamaño de las fichas')}</h4>
-      {chips('tokenScale', [
-        [0.8, msg('Pequeñas')],
-        [1, msg('Normales')],
-        [1.3, msg('Grandes')],
-      ])}
+      <SizeControl v={v} className="st-size st-size-row" say={say} />
       <h4>{t('Aspecto')}</h4>
       {chips('theme', [
         ['grass', msg('Césped')],
@@ -968,6 +974,43 @@ function ViewSwitch({ v }: { v: BoardView }) {
       </button>
       <button role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => pick(true)} aria-label={t('Ver en 3D')} title={t('Ver en 3D')}>
         3D
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Tamaño de las fichas, a mano sobre el campo: más pequeñas, más grandes y,
+ * en medio, el tamaño actual (al tocarlo vuelve al normal).
+ */
+function SizeControl({ v, className, say }: { v: BoardView; className: string; say: (s: string) => void }) {
+  const cur = v.doc.pitch.tokenScale || 1;
+  const pct = Math.round(cur * 100);
+  const step = (dir: 1 | -1) => {
+    v.openMenu(false);
+    const n = v.stepTokenSize(dir);
+    say(t('Fichas al {n} %', { n: Math.round(n * 100) }));
+  };
+  return (
+    <div className={className} role="group" aria-label={t('Tamaño de las fichas')}>
+      <button onClick={() => step(-1)} disabled={cur <= TOKEN_SIZES[0] + 1e-6} aria-label={t('Fichas más pequeñas')} title={t('Fichas más pequeñas')}>
+        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden>
+          <circle cx="11" cy="11" r="4.6" fill="currentColor" />
+          <circle cx="11" cy="11" r="8.6" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.4" strokeDasharray="2.2 2.4" />
+        </svg>
+      </button>
+      <button
+        className="st-size-val"
+        onClick={() => cur !== 1 && v.mutate((d) => ({ ...d, pitch: { ...d.pitch, tokenScale: 1 } }))}
+        aria-label={t('Tamaño de las fichas: {n} %. Toca para volver al normal', { n: pct })}
+        title={t('Volver al tamaño normal')}
+      >
+        {pct}%
+      </button>
+      <button onClick={() => step(1)} disabled={cur >= TOKEN_SIZES[TOKEN_SIZES.length - 1] - 1e-6} aria-label={t('Fichas más grandes')} title={t('Fichas más grandes')}>
+        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden>
+          <circle cx="11" cy="11" r="8.8" fill="currentColor" />
+        </svg>
       </button>
     </div>
   );
@@ -1104,7 +1147,7 @@ function Timeline({
           <div className="st-progress" aria-hidden>
             <span ref={progRef} />
           </div>
-          <button className="st-btn text" onClick={() => v.setSpeed(nextSpeed)} aria-label={t('Velocidad {s}', { s: speedLabel })} title={t('Velocidad')}>
+          <button className="st-btn text st-speed" onClick={() => v.setSpeed(nextSpeed)} aria-label={t('Velocidad {s}', { s: speedLabel })} title={t('Velocidad')}>
             {speedLabel}
           </button>
           <ViewSwitch v={v} />

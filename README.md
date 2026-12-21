@@ -110,6 +110,22 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   tocándolo (Intro o tocar fuera lo guarda; Escape lo deja como estaba). El
   archivo exportado lleva ese nombre.
 - **Campo**: qué parte se ve, aspecto y tamaño de las fichas.
+- **Tamaño de las fichas, a mano**: al editar, la barra de arriba tiene un
+  control rápido (ficha pequeña | % | ficha grande) que cambia a la vez el
+  tamaño de jugadores, porteros y balón, del 60 % al 175 %; tocar el % vuelve
+  al normal. Se guarda con la pizarra y se puede deshacer.
+- **Zoom con dos dedos, fluido**: el pellizco sigue a los dedos sin saltos
+  (también en 3D, que durante el gesto reutiliza la imagen del césped y de las
+  fichas), aunque los dedos salgan del césped o el segundo dedo caiga fuera
+  del campo; la página no se mueve ni se amplía mientras tanto. Al soltar, el
+  zoom vuelve suavemente a los límites; alejar de más vuelve a ver todo el
+  campo. En modo ver, dos toques acercan donde se toca y otros dos vuelven.
+- **Velocidad**: 1×, 2×, 0,5× y 0,25× (cámara lenta para explicar una acción).
+- **Portero**: el botón añade primero un portero de un equipo y el siguiente
+  es el del rival, con su color.
+- **Aspecto**: estudio oscuro de grafito con el amarillo de la marca; césped
+  con franjas, grano fino y luz suave; fichas con sombra y dorsales de letra
+  estrecha de marcador; botones flotantes iguales sobre el campo.
 - **Exportar imagen o vídeo, en 2D o en 3D**: el botón «Exportar» pregunta
   primero qué se quiere (una pizarra estática sale como imagen PNG; una con
   movimiento, como vídeo MP4, o WebM si el navegador no admite MP4, o bien la

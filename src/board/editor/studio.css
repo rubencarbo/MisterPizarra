@@ -1,5 +1,20 @@
-/* Pizarra (ver y editar). Usa las variables de la app o de la demo si existen. */
-.studio,
+/* Pizarra (ver y editar): estudio oscuro de grafito con el amarillo de la marca.
+   Los diálogos (exportar…) siguen los colores de la app o de la demo. */
+.studio {
+  --st-accent: #ffd23f;
+  --st-accent-ink: #1a1404;
+  --st-surface: #14181c;
+  --st-surface-2: #1d2329;
+  --st-raise: #252c33;
+  --st-ink: #eef2f5;
+  --st-muted: #8e99a4;
+  --st-line: rgba(255, 255, 255, 0.08);
+  --st-danger: #ff6b5e;
+  /* Botones que flotan sobre el campo */
+  --st-float: rgba(12, 16, 19, 0.7);
+  --st-float-line: rgba(255, 255, 255, 0.14);
+  --st-float-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
 .st-dialog-back {
   --st-accent: var(--brand, #166534);
   --st-accent-ink: var(--brand-ink, #ffffff);
@@ -17,6 +32,7 @@
   flex-direction: column;
   min-height: 0;
   color: var(--st-ink);
+  background: var(--st-surface);
   -webkit-tap-highlight-color: transparent;
 }
 .studio button,
@@ -36,7 +52,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px;
+  padding: 6px 8px;
   background: var(--st-surface);
   border-bottom: 1px solid var(--st-line);
   flex: none;
@@ -68,6 +84,9 @@
 .st-btn.primary {
   background: var(--st-accent);
   color: var(--st-accent-ink);
+  border-radius: 999px;
+  padding: 0 16px;
+  box-shadow: 0 4px 14px rgba(255, 210, 63, 0.25);
 }
 
 /* Escenario */
@@ -76,7 +95,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #1f3a2a;
+  background: #21582f;
 }
 .st-board {
   position: absolute;
@@ -84,51 +103,100 @@
 }
 .st-edit {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 12px;
+  right: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   height: 44px;
-  padding: 0 16px;
+  padding: 0 18px 0 15px;
   border: 0;
   border-radius: 999px;
-  background: #ffffff;
-  color: #0e1a13 !important;
+  background: var(--st-accent);
+  color: var(--st-accent-ink) !important;
   font-weight: 800;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  letter-spacing: 0.01em;
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+/* Botones que flotan sobre el campo: cristal oscuro, mismo radio y misma sombra. */
+.st-zoom,
+.st-rotate {
+  position: absolute;
+  background: var(--st-float);
+  border: 1px solid var(--st-float-line);
+  box-shadow: var(--st-float-shadow);
+  color: #fff;
 }
 .st-zoom {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
+  right: 12px;
+  bottom: 12px;
   display: flex;
+  align-items: center;
   gap: 2px;
-  background: rgba(0, 0, 0, 0.45);
-  border-radius: 12px;
-  padding: 2px;
+  border-radius: 14px;
+  padding: 3px;
 }
 .st-zoom button {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 11px;
   background: transparent;
   color: #fff !important;
   display: grid;
   place-items: center;
 }
-.st-rotate {
-  position: absolute;
-  left: 10px;
-  top: 10px;
-  z-index: 2;
-  width: 44px;
-  height: 44px;
+/* Tamaño de las fichas: en la barra de edición (y en la hoja «Campo»), siempre a mano. */
+.st-size {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--st-surface-2);
+  border: 1px solid var(--st-line);
+  margin-right: 6px;
+}
+.st-size button {
+  min-width: 40px;
+  height: 38px;
   border: 0;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff !important;
+  border-radius: 999px;
+  background: transparent;
+  display: grid;
+  place-items: center;
+}
+.st-size .st-size-val {
+  min-width: 44px;
+  padding: 0 2px;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--st-muted) !important;
+}
+.st-size-row {
+  margin: 0;
+}
+/* Móvil: la barra de edición cabe en una fila (sin el rótulo «Campo» ni el %). */
+@container (max-width: 440px) {
+  .st-top .st-top-lbl,
+  .st-top .st-size-val {
+    display: none;
+  }
+  .st-top .st-btn.text {
+    padding: 0 10px;
+  }
+}
+.st-rotate {
+  left: 12px;
+  top: 12px;
+  z-index: 2;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
 }
@@ -141,8 +209,10 @@
   max-width: min(440px, calc(100% - 150px));
   box-sizing: border-box;
   padding: 8px 14px;
-  border-radius: 14px;
-  background: rgba(15, 23, 42, 0.86);
+  border-radius: 999px;
+  background: rgba(12, 16, 19, 0.88);
+  border: 1px solid var(--st-float-line);
+  box-shadow: var(--st-float-shadow);
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -182,9 +252,9 @@
   padding: 4px;
   background: var(--st-surface);
   color: var(--st-ink);
-  border: 1px solid var(--st-line);
-  border-radius: 14px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--st-float-line);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
 }
 .st-cb {
@@ -229,7 +299,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 2px solid rgba(0, 0, 0, 0.2);
+  border: 2px solid rgba(255, 255, 255, 0.3);
   display: inline-block;
 }
 .st-cb-menu {
@@ -237,10 +307,10 @@
   top: calc(100% + 6px);
   left: 0;
   min-width: 100%;
-  background: var(--st-surface);
-  border: 1px solid var(--st-line);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  background: var(--st-surface-2);
+  border: 1px solid var(--st-float-line);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -272,7 +342,7 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 2px solid rgba(0, 0, 0, 0.25);
+  border: 2px solid rgba(255, 255, 255, 0.22);
   padding: 0;
 }
 .st-sw.on {
@@ -307,7 +377,7 @@
   display: flex;
   gap: 2px;
   overflow-x: auto;
-  padding: 6px;
+  padding: 6px 8px 8px;
   background: var(--st-surface);
   border-top: 1px solid var(--st-line);
   flex: none;
@@ -324,8 +394,9 @@
   justify-content: center;
   gap: 2px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 14px;
   background: transparent;
+  color: var(--st-muted);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.1;
@@ -340,8 +411,15 @@
   touch-action: none;
 }
 .st-tile.on {
-  background: var(--st-accent);
-  color: var(--st-accent-ink);
+  background: color-mix(in srgb, var(--st-accent) 15%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--st-accent);
+  color: var(--st-accent);
+}
+.st-tile > svg:first-child {
+  color: var(--st-ink);
+}
+.st-tile.on > svg:first-child {
+  color: var(--st-accent);
 }
 /* Fichas de equipo: una esquina marca que, dejándolas pulsadas, cambian de color. */
 .st-tile.has-colors {
@@ -387,8 +465,9 @@
   font-size: 11.5px;
 }
 .st-actions .st-tile.act.on {
-  background: var(--st-accent);
-  color: var(--st-accent-ink);
+  background: color-mix(in srgb, var(--st-accent) 15%, var(--st-surface-2));
+  box-shadow: inset 0 0 0 1.5px var(--st-accent);
+  color: var(--st-accent);
 }
 .st-actions .st-tile.act > span {
   max-width: 100%;
@@ -424,9 +503,9 @@
   padding: 6px 10px 10px;
   background: var(--st-surface);
   color: var(--st-ink);
-  border: 1px solid var(--st-line);
-  border-radius: 16px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--st-float-line);
+  border-radius: 18px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 .st-picker-head {
   display: flex;
@@ -450,7 +529,7 @@
   height: 38px;
   display: grid;
   place-items: center;
-  border: 2px solid rgba(0, 0, 0, 0.2);
+  border: 2px solid rgba(255, 255, 255, 0.2);
 }
 .st-picker-grid .st-sw svg {
   filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.55));
@@ -645,9 +724,9 @@
   overflow: auto;
   background: var(--st-surface);
   color: var(--st-ink);
-  border: 1px solid var(--st-line);
-  border-radius: 16px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--st-float-line);
+  border-radius: 20px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
   padding: 8px 12px 12px;
 }
 .st-sheet-head {
@@ -661,10 +740,8 @@
   padding: 8px 6px 2px 14px;
 }
 .st-sheet h4 {
-  margin: 10px 0 6px;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  margin: 12px 0 6px;
+  font-size: 13px;
   color: var(--st-muted);
 }
 .st-grid {
@@ -689,6 +766,7 @@
   border-radius: 999px;
   border: 1px solid var(--st-line);
   background: var(--st-surface-2);
+  color: var(--st-ink);
   font-weight: 700;
 }
 .st-chips button.on {
@@ -703,7 +781,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 6px 8px;
+  padding: 8px 10px;
   background: var(--st-surface);
   border-top: 1px solid var(--st-line);
 }
@@ -720,7 +798,7 @@
   display: inline-flex;
   padding: 3px;
   gap: 2px;
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--st-surface-2);
   border: 1px solid var(--st-line);
 }
@@ -730,9 +808,9 @@
   height: 38px;
   padding: 0 10px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 999px;
   background: transparent;
-  color: inherit;
+  color: var(--st-muted);
   font-weight: 800;
   font-size: 14px;
   letter-spacing: 0.02em;
@@ -746,8 +824,8 @@
   flex: 1;
 }
 .st-play {
-  width: 48px;
-  height: 48px;
+  width: 50px;
+  height: 50px;
   flex: none;
   border: 0;
   border-radius: 50%;
@@ -755,19 +833,43 @@
   color: var(--st-accent-ink) !important;
   display: grid;
   place-items: center;
+  box-shadow: 0 6px 18px rgba(255, 210, 63, 0.28);
 }
 .st-progress {
   flex: 1;
-  height: 8px;
+  height: 4px;
   border-radius: 999px;
-  background: var(--st-line);
-  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+  position: relative;
 }
 .st-progress span {
   display: block;
   height: 100%;
   width: 0;
+  border-radius: inherit;
   background: var(--st-accent);
+  position: relative;
+}
+/* Cabezal: un punto al final de lo reproducido. */
+.st-progress span::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.st-speed {
+  min-width: 52px;
+  height: 34px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--st-line) !important;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
 }
 .st-muted {
   color: var(--st-muted);
@@ -786,10 +888,12 @@
   flex: none;
   min-width: 42px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--st-line);
   background: var(--st-surface-2);
+  color: var(--st-ink);
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -804,8 +908,8 @@
 .st-frame.add {
   font-weight: 700;
   color: var(--st-accent);
-  background: var(--st-surface);
-  border-color: color-mix(in srgb, var(--st-accent) 45%, var(--st-line));
+  background: transparent;
+  border: 1.5px dashed color-mix(in srgb, var(--st-accent) 55%, transparent);
 }
 .st-note {
   margin: 0 0 2px;
@@ -841,7 +945,13 @@
   }
   .st-zoom button:hover,
   .st-rotate:hover {
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.14);
+  }
+  .st-size button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--st-ink) 8%, transparent);
+  }
+  .st-edit:hover {
+    filter: brightness(1.06);
   }
   .st-seg button:not(.on):hover,
   .st-kind-seg button:not(.on):hover {
@@ -928,7 +1038,7 @@
   min-width: 160px;
 }
 .st-btn.danger {
-  color: #dc2626;
+  color: var(--st-danger);
 }
 
 /* Exportar: imagen o vídeo, en 2D o en 3D */

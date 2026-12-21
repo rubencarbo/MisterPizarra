@@ -2,8 +2,39 @@ import type { Camera } from './geometry';
 import type { Prim, SceneItem } from './scene';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type Canvas = HTMLCanvasElement | OffscreenCanvas;
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+/** Dorsales y rótulos con letra estrecha de marcador (si está cargada; si no, la del sistema). */
+const FONT = "'Barlow Condensed', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+
+let noise: Canvas | null | undefined;
+/** Grano fino para el césped (se repite): quita el aspecto plano del verde. */
+export function noiseTile(): Canvas | null {
+  if (noise !== undefined) return noise;
+  noise = null;
+  try {
+    const n = 96;
+    const c: Canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(n, n) : Object.assign(document.createElement('canvas'), { width: n, height: n });
+    const x = c.getContext('2d') as Ctx | null;
+    if (!x) return null;
+    const img = x.createImageData(n, n);
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < n * n; i++) {
+      const v = rnd();
+      const light = v > 0.5;
+      img.data[i * 4] = light ? 255 : 0;
+      img.data[i * 4 + 1] = light ? 255 : 0;
+      img.data[i * 4 + 2] = light ? 255 : 0;
+      img.data[i * 4 + 3] = Math.round(Math.abs(v - 0.5) * 2 * 14);
+    }
+    x.putImageData(img, 0, 0);
+    noise = c;
+  } catch {
+    noise = null;
+  }
+  return noise;
+}
 /** El texto se dibuja a escala ×100 para evitar fuentes diminutas escaladas. */
 const TXT = 100;
 
@@ -61,7 +92,7 @@ export function drawPrim(ctx: Ctx, p: Prim) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.scale(1 / TXT, 1 / TXT);
-      ctx.font = `${p.bold ? '700' : '500'} ${p.size * TXT}px ${FONT}`;
+      ctx.font = `${p.bold ? '700' : '600'} ${p.size * TXT}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.setLineDash([]);
@@ -112,8 +143,35 @@ export function drawScene(ctx: Ctx, items: SceneItem[], cam: Camera, width: numb
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
   }
+  const pitch = items[0]?.type === 'pitch' ? items[0] : undefined;
   ctx.save();
   applyCamera(ctx, cam);
-  for (const it of items) drawItem(ctx, it, cam);
+  if (pitch) drawItem(ctx, pitch, cam);
   ctx.restore();
+  // Césped: grano fino y una luz suave (centro más claro, bordes más oscuros).
+  if (pitch?.pitch?.theme === 'grass') grassFinish(ctx, cam, width, height);
+  ctx.save();
+  applyCamera(ctx, cam);
+  for (const it of items) if (it !== pitch) drawItem(ctx, it, cam);
+  ctx.restore();
+}
+
+function grassFinish(ctx: Ctx, cam: Camera, width: number, height: number) {
+  const tile = noiseTile();
+  if (tile) {
+    const pat = ctx.createPattern(tile as CanvasImageSource, 'repeat');
+    if (pat) {
+      // El grano va pegado al campo (se mueve con él) y mide siempre un píxel.
+      pat.setTransform?.(new DOMMatrix([1, 0, 0, 1, cam.tx % 96, cam.ty % 96]));
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+  const R = Math.hypot(width, height) / 2;
+  const g = ctx.createRadialGradient(width / 2, height * 0.42, R * 0.25, width / 2, height / 2, R * 1.05);
+  g.addColorStop(0, 'rgba(255,255,240,0.06)');
+  g.addColorStop(0.55, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,10,4,0.32)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, width, height);
 }

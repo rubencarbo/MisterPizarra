@@ -125,6 +125,17 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
 - Si WebCodecs no está disponible, se graba el lienzo en tiempo real con
   `MediaRecorder` como alternativa.
 - Se carga bajo demanda solo al exportar.
+- **Encuadre**: la cámara del archivo no es la vista de la pantalla. Se calcula
+  la caja en pantalla de todas las fichas, flechas y trazos a lo largo de toda
+  la jugada (muestreando cada 0,2 s; en 3D, con su altura), con un 7 % de
+  margen, y de ahí salen la proporción del archivo (entre 4:5 y 16:9) y una
+  cámara que la llena (hasta 3 aumentos). Sobre ella va el encuadre que elige
+  el usuario en la vista previa, `{k, dx, dy}`: un aumento y un desplazamiento
+  relativos al automático, en fracciones del ancho y el alto. Como la
+  proyección es afín en la escala y la traslación, el mismo encuadre vale para
+  la vista previa y para el archivo a 1920 px, y lo exportado sale igual que lo
+  que se ve. Durante el gesto la vista previa dibuja en modo rápido (como el
+  zoom de la pizarra) y al soltar se redibuja nítida.
 
 ## Pruebas
 

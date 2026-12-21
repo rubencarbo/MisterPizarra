@@ -2,17 +2,20 @@
  * Exportar la pizarra. Se pregunta al usuario:
  * 1. Qué: una pizarra estática sale como imagen; una con movimiento, como
  *    vídeo (o, si se prefiere, la imagen del momento que se ve).
- * 2. Cómo: en 2D (plano) o en 3D (perspectiva), con una vista previa de cada una.
+ * 2. Cómo: en 2D (plano) o en 3D (perspectiva).
+ * 3. El encuadre: arriba se ve tal cual saldrá (el vídeo, en bucle). Empieza
+ *    encuadrando a todos los jugadores; con dos dedos (o la rueda) se acerca o
+ *    se aleja y arrastrando se mueve.
  * Luego se genera el archivo, se muestra y se guarda. Sirve a la app y a la
  * demo: quien lo usa decide cómo se guarda el archivo (`save`).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import type { BoardDoc } from '../model';
 import type { BoardView } from '../view';
-import { angleOrientation, type View3D } from '../geometry';
+import { angleOrientation, fitCamera, type View3D } from '../geometry';
 import { frameTime, totalDuration } from '../animation';
-import { exportPNG, exportSize, exportVideo, renderBoard } from '../export';
+import { AUTO_FRAMING, applyFraming, autoZoom, exportCamera, exportPNG, exportSize, exportVideo, renderBoard, type Framing, type Span } from '../export';
 import { Icon } from '../../ui/Icon';
 import { t } from '../../i18n';
 import './studio.css';
@@ -81,6 +84,8 @@ export function ExportDialog({ v, onClose, allowVideo = true, save = downloadFil
   const [saved, setSaved] = useState<SaveOutcome | null>(null);
   const abort = useRef<AbortController | null>(null);
   const first = useRef<HTMLButtonElement>(null);
+  /** Encuadre elegido en la vista previa (relativo al automático). */
+  const framing = useRef<Framing>(AUTO_FRAMING);
 
   useEffect(() => {
     v.pause();
@@ -111,10 +116,10 @@ export function ExportDialog({ v, onClose, allowVideo = true, save = downloadFil
     setProgress(0);
     try {
       if (kind === 'image') {
-        const blob = await exportPNG(doc, time, v.trails, 1920, v3);
+        const blob = await exportPNG(doc, time, v.trails, 1920, v3, framing.current);
         setResult({ blob, name: `${base}.png`, url: URL.createObjectURL(blob) });
       } else {
-        const r = await exportVideo(doc, { speed: v.speed, trails: v.trails, view3d: v3, onProgress: setProgress, signal: abort.current.signal });
+        const r = await exportVideo(doc, { speed: v.speed, trails: v.trails, view3d: v3, framing: framing.current, onProgress: setProgress, signal: abort.current.signal });
         setResult({ blob: r.blob, name: `${base}.${r.ext}`, url: URL.createObjectURL(r.blob) });
       }
     } catch (e) {
@@ -149,11 +154,19 @@ export function ExportDialog({ v, onClose, allowVideo = true, save = downloadFil
 
         {!result && !working && (
           <>
+            <Framer
+              doc={doc}
+              span={kind === 'video' ? 'all' : time}
+              view3d={dim === '3d' ? view3d : null}
+              trails={v.trails}
+              speed={v.speed || 1}
+              framing={framing}
+            />
             <h3>{t('¿Qué quieres exportar?')}</h3>
             {videoOk ? (
-              <div className="st-choices" role="radiogroup" aria-label={t('¿Qué quieres exportar?')}>
-                <Choice ref={first} on={kind === 'video'} onPick={() => setKind('video')} icon="film" title={t('Vídeo')} sub={t('La jugada con movimiento · {n} momentos · {s} s', { n: doc.frames.length, s: String(seconds).replace('.', ',') })} />
-                <Choice on={kind === 'image'} onPick={() => setKind('image')} icon="image" title={t('Imagen')} sub={t('Solo el momento {n}, tal como se ve', { n: moment })} />
+              <div className="st-choices two" role="radiogroup" aria-label={t('¿Qué quieres exportar?')}>
+                <Choice ref={first} on={kind === 'video'} onPick={() => setKind('video')} icon="film" title={t('Vídeo')} sub={t('{s} segundos', { s: String(seconds).replace('.', ',') })} />
+                <Choice on={kind === 'image'} onPick={() => setKind('image')} icon="image" title={t('Imagen')} sub={t('Momento {n}', { n: moment })} />
               </div>
             ) : (
               <p className="st-dialog-note">
@@ -162,18 +175,17 @@ export function ExportDialog({ v, onClose, allowVideo = true, save = downloadFil
             )}
 
             <h3>{t('¿En 2D o en 3D?')}</h3>
-            <div className="st-choices two" role="radiogroup" aria-label={t('¿En 2D o en 3D?')}>
+            <div className="st-dimseg" role="radiogroup" aria-label={t('¿En 2D o en 3D?')}>
               {(['2d', '3d'] as const).map((d) => (
                 <button
                   key={d}
                   ref={!videoOk && d === '2d' ? first : undefined}
                   role="radio"
                   aria-checked={dim === d}
-                  className={'st-choice st-dim' + (dim === d ? ' on' : '')}
+                  className={'st-dim' + (dim === d ? ' on' : '')}
                   onClick={() => setDim(d)}
                 >
-                  <Preview doc={doc} time={time} trails={v.trails} view3d={d === '3d' ? view3d : null} />
-                  <strong>{d === '2d' ? t('2D · plano') : t('3D · perspectiva')}</strong>
+                  {d === '2d' ? t('2D · plano') : t('3D · perspectiva')}
                 </button>
               ))}
             </div>
@@ -264,18 +276,231 @@ const Choice = ({ ref, on, onPick, icon, title, sub }: { ref?: Ref<HTMLButtonEle
   </button>
 );
 
-/** Vista previa pequeña de cómo saldrá (2D o 3D). */
-function Preview({ doc, time, trails, view3d }: { doc: BoardDoc; time: number; trails: boolean; view3d: View3D | null }) {
+const ZOOM_MAX = 5;
+
+/**
+ * Vista previa grande de lo que saldrá, con el encuadre a mano: dos dedos (o
+ * la rueda del ratón) para acercar o alejar y un dedo para mover. El vídeo se
+ * ve en bucle. El encuadre se guarda en `framing` (relativo al automático, que
+ * enseña a todos los jugadores) y vuelve al automático al cambiar de 2D a 3D
+ * o de vídeo a imagen.
+ */
+function Framer({ doc, span, view3d, trails, speed, framing }: { doc: BoardDoc; span: Span; view3d: View3D | null; trails: boolean; speed: number; framing: MutableRefObject<Framing> }) {
+  const boxRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
-  const size = exportSize(doc, 360, view3d);
-  useLayoutEffect(() => {
+  const [avail, setAvail] = useState(0);
+  const [, rerender] = useState(0);
+  const yaw = view3d?.yaw;
+  const aspect = useMemo(() => {
+    const s = exportSize(doc, 1000, view3d, span, trails);
+    return s.w / s.h;
+  }, [doc, yaw, span, trails]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setAvail(el.clientWidth));
+    ro.observe(el);
+    setAvail(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+
+  // Tamaño en pantalla: todo el ancho, sin pasar de ~36 % del alto de la ventana
+  // (en el móvil tiene que caber todo el diálogo sin desplazarlo).
+  const maxH = Math.max(160, (typeof window !== 'undefined' ? window.innerHeight : 800) * 0.36);
+  const cssW = Math.max(1, Math.min(avail, maxH * aspect));
+  const cssH = cssW / aspect;
+  const dpr = Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+  const pw = Math.max(2, Math.round(cssW * dpr));
+  const ph = Math.max(2, Math.round(cssH * dpr));
+
+  const cams = useMemo(
+    () => ({
+      auto: exportCamera(doc, pw, ph, view3d, span, trails),
+      base: fitCamera(doc.pitch, pw, ph, 1, { x: 0, y: 0 }, view3d),
+      kMin: Math.min(1, 1 / autoZoom(doc, pw, ph, view3d, span, trails)) * 0.85,
+    }),
+    [doc, yaw, span, trails, pw, ph], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  // Al cambiar 2D/3D o vídeo/imagen, otra vez el encuadre automático (al volver
+  // de «Otra exportación» se conserva el que había).
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    framing.current = AUTO_FRAMING;
+    rerender((n) => n + 1);
+  }, [yaw, span]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const gesture = useRef({ until: 0, dirty: true });
+  const mark = (ms = 140) => {
+    gesture.current.until = performance.now() + ms;
+    gesture.current.dirty = true;
+  };
+  const clampF = (f: Framing): Framing => {
+    const k = Math.max(cams.kMin, Math.min(ZOOM_MAX, f.k));
+    const lim = 0.5 + 0.5 * k;
+    return { k, dx: Math.max(-lim, Math.min(lim, f.dx)), dy: Math.max(-lim, Math.min(lim, f.dy)) };
+  };
+  const set = (f: Framing, ms?: number) => {
+    framing.current = clampF(f);
+    mark(ms);
+    rerender((n) => n + 1);
+  };
+  /** Acerca `f` veces dejando quieto el punto (x, y) de la vista previa (píxeles CSS). */
+  const zoomAt = (f: number, x: number, y: number, ms?: number) => {
+    const cur = framing.current;
+    const k = Math.max(cams.kMin, Math.min(ZOOM_MAX, cur.k * f));
+    const g = k / cur.k;
+    const px = x / cssW - 0.5;
+    const py = y / cssH - 0.5;
+    set({ k, dx: px * (1 - g) + cur.dx * g, dy: py * (1 - g) + cur.dy * g }, ms);
+  };
+
+  // Dibujo: el vídeo en bucle; la imagen, solo cuando cambia algo.
+  useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const k = Math.min(2, window.devicePixelRatio || 1);
-    c.width = Math.round(size.w * k);
-    c.height = Math.round(size.h * k);
+    c.width = pw;
+    c.height = ph;
     const ctx = c.getContext('2d');
-    if (ctx) renderBoard(ctx, doc, c.width, c.height, time, trails, view3d);
-  }, [doc, time, trails, view3d?.yaw, size.w, size.h]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <canvas ref={ref} className="st-preview" aria-hidden />;
+    if (!ctx) return;
+    gesture.current.dirty = true;
+    const total = totalDuration(doc.frames);
+    const loop = span === 'all' && total > 0;
+    const t0 = performance.now();
+    let raf = 0;
+    let sharp = false;
+    const tick = () => {
+      const now = performance.now();
+      const fast = now < gesture.current.until;
+      if (loop || gesture.current.dirty || (!fast && !sharp)) {
+        const time = loop ? Math.min(total, (((now - t0) / 1000) * speed) % (total + speed)) : span === 'all' ? 0 : span;
+        const cam = applyFraming(cams.auto, pw, ph, framing.current);
+        renderBoard(ctx, doc, pw, ph, time, trails, view3d, cam, fast);
+        gesture.current.dirty = false;
+        sharp = !fast;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [doc, yaw, span, trails, speed, pw, ph, cams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Gestos sobre la vista previa.
+  const pts = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; mx: number; my: number } | null>(null);
+  const lastTap = useRef(0);
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = ref.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const pinchInfo = () => {
+    const [a, b] = [...pts.current.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    ref.current!.setPointerCapture?.(e.pointerId);
+    pts.current.set(e.pointerId, local(e));
+    if (pts.current.size === 2) pinch.current = pinchInfo();
+    if (pts.current.size === 1) {
+      const now = performance.now();
+      // Dos toques: vuelve al encuadre automático.
+      if (now - lastTap.current < 320) {
+        set(AUTO_FRAMING);
+        lastTap.current = 0;
+      } else lastTap.current = now;
+    }
+  };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const prev = pts.current.get(e.pointerId);
+    if (!prev) return;
+    const p = local(e);
+    pts.current.set(e.pointerId, p);
+    if (pts.current.size >= 2 && pinch.current) {
+      const now = pinchInfo();
+      const f = now.d / Math.max(1, pinch.current.d);
+      const cur = framing.current;
+      // Lo que se mueve el punto medio desplaza; lo que se abren los dedos acerca.
+      framing.current = { ...cur, dx: cur.dx + (now.mx - pinch.current.mx) / cssW, dy: cur.dy + (now.my - pinch.current.my) / cssH };
+      zoomAt(f, now.mx, now.my);
+      pinch.current = now;
+    } else if (pts.current.size === 1) {
+      const cur = framing.current;
+      set({ ...cur, dx: cur.dx + (p.x - prev.x) / cssW, dy: cur.dy + (p.y - prev.y) / cssH });
+    }
+  };
+  const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pts.current.delete(e.pointerId);
+    if (pts.current.size < 2) pinch.current = null;
+  };
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = local(e);
+      zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), p.x, p.y);
+    };
+    // Safari: que el pellizco no amplíe la página.
+    const stop = (e: Event) => e.preventDefault();
+    c.addEventListener('wheel', wheel, { passive: false });
+    c.addEventListener('gesturestart', stop);
+    c.addEventListener('gesturechange', stop);
+    return () => {
+      c.removeEventListener('wheel', wheel);
+      c.removeEventListener('gesturestart', stop);
+      c.removeEventListener('gesturechange', stop);
+    };
+  });
+
+  // La vista entera (todo el campo), expresada como encuadre relativo al automático.
+  const wholeF = useMemo<Framing>(() => {
+    const k = cams.base.s / cams.auto.s;
+    return clampF({ k, dx: (cams.base.tx - pw / 2 - (cams.auto.tx - pw / 2) * k) / pw, dy: (cams.base.ty - ph / 2 - (cams.auto.ty - ph / 2) * k) / ph });
+  }, [cams]); // eslint-disable-line react-hooks/exhaustive-deps
+  const f = framing.current;
+  const near = (a: Framing, b: Framing) => Math.abs(a.k / b.k - 1) < 0.01 && Math.abs(a.dx - b.dx) < 0.005 && Math.abs(a.dy - b.dy) < 0.005;
+  const isAuto = near(f, AUTO_FRAMING);
+  const isWhole = near(f, wholeF);
+  const whole = () => set(wholeF, 0);
+  return (
+    <div className="st-framer">
+      <div ref={boxRef} className="st-frame-box">
+        <canvas
+          ref={ref}
+          className="st-frame-cv"
+          style={{ width: cssW, height: cssH }}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          role="img"
+          aria-label={t('Vista previa: así saldrá')}
+        />
+      </div>
+      <div className="st-frame-tools">
+        <button className="st-btn" onClick={() => zoomAt(1 / 1.25, cssW / 2, cssH / 2, 0)} aria-label={t('Alejar')} title={t('Alejar')}>
+          <Icon name="minus" size={18} />
+        </button>
+        <button className="st-btn" onClick={() => zoomAt(1.25, cssW / 2, cssH / 2, 0)} aria-label={t('Acercar')} title={t('Acercar')}>
+          <Icon name="plus" size={18} />
+        </button>
+        <span className="st-grow" />
+        <div className="st-chips">
+          <button className={isAuto ? 'on' : ''} aria-pressed={isAuto} onClick={() => set(AUTO_FRAMING, 0)}>
+            {t('Jugadores')}
+          </button>
+          <button className={isWhole ? 'on' : ''} aria-pressed={isWhole} onClick={whole}>
+            {t('Todo el campo')}
+          </button>
+        </div>
+      </div>
+      <p className="st-frame-hint">{t('Pellizca y arrastra: saldrá tal como lo ves.')}</p>
+    </div>
+  );
 }

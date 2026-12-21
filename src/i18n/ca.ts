@@ -16,6 +16,7 @@ export const CA: Record<string, string> = {
   "Conducción": "Conducció",
   "Carrera": "Cursa",
   "Lápiz": "Llapis",
+  "Jugadores": "Jugadors",
   "Comodín": "Comodí",
   "Material": "Material",
   "Pica": "Pica",
@@ -1122,4 +1123,8 @@ export const CA: Record<string, string> = {
   "Tamaño de las fichas: {n} %. Toca para volver al normal": "Mida de les fitxes: {n} %. Toca per tornar a la normal",
   "Volver al tamaño normal": "Tornar a la mida normal",
   "Fichas al {n} %": "Fitxes al {n} %",
+  "Vista previa: así saldrá": "Vista prèvia: així sortirà",
+  "Todo el campo": "Tot el camp",
+  "Pellizca y arrastra: saldrá tal como lo ves.": "Pessiga i arrossega: sortirà tal com ho veus.",
+  "{s} segundos": "{s} segons",
 };

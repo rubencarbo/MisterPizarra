@@ -1083,7 +1083,7 @@
   font-size: 19px;
 }
 .st-dialog h3 {
-  margin: 14px 0 8px;
+  margin: 12px 0 6px;
   font-size: 14px;
   color: var(--st-muted);
   font-weight: 700;
@@ -1094,6 +1094,11 @@
 }
 .st-choices.two {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.st-choices.two .st-choice {
+  min-height: 52px;
+  gap: 10px;
+  padding: 8px 10px;
 }
 .st-choice {
   display: flex;
@@ -1118,18 +1123,70 @@
   border-color: var(--st-accent);
   background: color-mix(in srgb, var(--st-accent) 8%, var(--st-surface));
 }
-.st-choice.st-dim {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  padding: 8px;
-  text-align: center;
+/* Encuadre del vídeo o la imagen: vista previa con pellizco */
+.st-framer {
+  margin-top: 4px;
 }
-.st-preview {
-  display: block;
+.st-frame-box {
+  display: flex;
+  justify-content: center;
   width: 100%;
-  height: clamp(96px, 22vw, 150px);
-  object-fit: contain;
+}
+.st-frame-cv {
+  display: block;
+  max-width: 100%;
+  border-radius: 12px;
+  background: #21582f;
+  box-shadow: 0 0 0 1px var(--st-line), 0 8px 24px rgba(0, 0, 0, 0.35);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.st-frame-cv:active {
+  cursor: grabbing;
+}
+.st-frame-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.st-frame-tools > .st-btn {
+  background: var(--st-surface-2);
+  border-radius: 999px;
+}
+.st-frame-tools .st-chips button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.st-frame-hint {
+  margin: 6px 0 0;
+  color: var(--st-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.st-dimseg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--st-surface-2);
+}
+.st-dimseg .st-dim {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--st-muted);
+  font-weight: 700;
+}
+.st-dimseg .st-dim.on {
+  background: var(--st-accent);
+  color: var(--st-accent-ink);
 }
 .st-dialog-note {
   display: flex;

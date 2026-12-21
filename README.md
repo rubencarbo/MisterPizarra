@@ -130,9 +130,14 @@ el contenido de la biblioteca inicial de ejercicios y tácticas.
   primero qué se quiere (una pizarra estática sale como imagen PNG; una con
   movimiento, como vídeo MP4, o WebM si el navegador no admite MP4, o bien la
   imagen del momento que se ve) y después si se quiere en 2D (plano) o en 3D
-  (perspectiva), con una vista previa de cada opción. El archivo se genera en
-  el propio dispositivo, se muestra y se descarga o se comparte. En la demo
-  publicada como artefacto de Claude la descarga pide confirmación.
+  (perspectiva). Arriba se ve tal cual saldrá (el vídeo, en bucle) y el
+  encuadre se elige ahí: empieza ajustado a todos los jugadores, pellizcando
+  con dos dedos (o con la rueda, o con − y +) se acerca o se aleja, y
+  arrastrando se mueve; «Jugadores» y «Todo el campo» lo devuelven a esos
+  encuadres y dos toques vuelven al de los jugadores. El archivo se genera en
+  el propio dispositivo con ese encuadre, se muestra y se descarga o se
+  comparte. En la demo publicada como artefacto de Claude la descarga pide
+  confirmación.
 - **Fichas de ejercicio sin rellenar de más**: en un ejercicio o una táctica
   nuevos solo el nombre es obligatorio. El resto (objetivo, duración,
   organización, variantes…) es opcional y se muestra según el nivel de detalle

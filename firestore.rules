@@ -132,6 +132,7 @@ service cloud.firestore {
           : col == 'sessions' ? hasPerm(t, 'editSessions')
           : col == 'boards' ? hasPerm(t, data.get('kind', 'tactic') == 'exercise' ? 'editExercises' : 'editTactics')
           : col == 'settings' ? hasPerm(t, 'manageSettings')
+          : col == 'plans' ? hasPerm(t, 'editEvents')
           : false;
       }
 

@@ -18,7 +18,7 @@ const SHORTCUT_ICONS: Record<ShortcutKey, string> = {
   attendance: 'check',
   calendar: 'calendar',
   roster: 'users',
-  weeklyPlan: 'printer',
+  weeklyPlan: 'image',
   stats: 'stats',
 };
 

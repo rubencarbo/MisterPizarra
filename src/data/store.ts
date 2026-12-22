@@ -26,6 +26,7 @@ export const TEAM_COLS = [
   'sessions',
   'boards',
   'settings',
+  'plans',
 ] as const;
 
 export type Col = (typeof TEAM_COLS)[number];

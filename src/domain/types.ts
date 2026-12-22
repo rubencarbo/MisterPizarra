@@ -361,3 +361,62 @@ export interface TeamSettings {
   exerciseExtraFields: string[];
   hiddenPlayerFields: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Planning semanal (cartel para jugadores y familias)
+// ---------------------------------------------------------------------------
+
+export type PlanDayKind = 'rest' | 'training' | 'match';
+
+/**
+ * Un día del planning. Los campos que no tocan al tipo elegido se conservan:
+ * si el entrenador cambia un día de entreno a partido y vuelve, no pierde nada.
+ */
+export interface PlanDay {
+  kind: PlanDayKind;
+  /** Hora de inicio del entreno o del partido. */
+  start?: Time;
+  /** Fin del entreno. */
+  end?: Time;
+  /** Hora de convocatoria. */
+  meet?: Time;
+  venue?: string;
+  note?: string;
+  /** Entreno: número de sesión («43») o un texto corto. */
+  session?: string;
+  /** Partido. */
+  rival?: string;
+  /** dataURL del escudo del rival. */
+  rivalCrest?: string;
+  home?: boolean;
+  competition?: string;
+  /** Jornada («12») o un texto corto. */
+  round?: string;
+  /** Desplazamiento: «Viaje en coches», «Autocar a las 15:00»… */
+  travel?: string;
+}
+
+export type PlanLayout = 'horizontal' | 'list';
+
+export interface WeeklyPlan {
+  /** Una por semana: el id es el lunes de la semana. */
+  id: ID;
+  teamId: ID;
+  weekStart: ISODate;
+  teamName: string;
+  /** Texto bajo el nombre, p. ej. «Temporada 2026/27». */
+  subtitle?: string;
+  /** Escudo propio del planning; vacío = el escudo del equipo (Ajustes). */
+  crest?: string;
+  /** Siete días, de lunes a domingo. */
+  days: PlanDay[];
+  notes?: string;
+  layout: PlanLayout;
+  /** Color principal (tonos apagados) y fondo del partido (tonos suaves). */
+  accent: string;
+  soft: string;
+  /** Idioma del cartel, que puede no ser el de la app. */
+  lang: 'es' | 'ca';
+  createdAt: number;
+  updatedAt: number;
+}

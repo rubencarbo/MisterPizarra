@@ -137,6 +137,32 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
   que se ve. Durante el gesto la vista previa dibuja en modo rápido (como el
   zoom de la pizarra) y al soltar se redibuja nítida.
 
+## Planning semanal: cartel dibujado en canvas
+
+- El cartel se dibuja a mano con Canvas 2D (`pages/more/planning/poster.ts`).
+  No se captura el HTML: así la vista previa, el JPG y el PDF son la misma
+  imagen en cualquier móvil, sin librerías de captura y sin depender de cómo
+  cada navegador pinta el HTML. Los textos se miden para que quepan: un nombre
+  largo reduce la letra o pasa a dos líneas, y las etiquetas saltan de línea.
+- **Tipografías propias**: Inter (variable) y Barlow Condensed, con licencia
+  OFL, desde los paquetes `@fontsource`. Solo el juego latino (castellano y
+  catalán, con la ela geminada). Se cargan con `FontFace` al abrir el planning,
+  no con el resto de la app.
+- **Tamaño**: proporción A4 (1131 × 800 en horizontal, 800 × 1131 en lista). El
+  JPG sale a 2 × (2262 × 1600) y calidad 0,92, unos 300 kB: se ve bien en
+  WhatsApp y se imprime bien.
+- **PDF sin dependencias**: un PDF 1.4 de una página A4 con el JPEG incrustado
+  tal cual (filtro DCTDecode). Son unas 40 líneas (`planning/pdf.ts`).
+- **Compartir**: Web Share API con el archivo (`navigator.share({ files })`), que
+  en el móvil abre el menú del sistema con WhatsApp. Si el navegador no lo
+  admite, se descarga la imagen.
+- **Datos**: colección `plans`, un documento por semana con el lunes como id
+  (`2027-01-18`). Los escudos son dataURL reducidos a 240 px. Las reglas
+  dejan leerlo a cualquier miembro y escribirlo con el permiso `editEvents`.
+  Cada cambio se guarda medio segundo después de escribir. La copia de la
+  semana anterior (`domain/weeklyPlan.ts`) es una función pura con sus
+  pruebas.
+
 ## Pruebas
 
 - **Vitest** para el dominio (recurrencia y cambios de pauta), el motor de

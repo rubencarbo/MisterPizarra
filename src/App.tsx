@@ -22,6 +22,7 @@ import { SeasonPage } from './pages/more/SeasonPage';
 import { StatsPage } from './pages/more/StatsPage';
 import { HistoryPage } from './pages/more/HistoryPage';
 import { WeeklyPlanPage } from './pages/more/WeeklyPlanPage';
+import { WeeklySessionsPage } from './pages/more/WeeklySessionsPage';
 import { DataPage } from './pages/more/DataPage';
 import { t } from './i18n';
 
@@ -83,6 +84,7 @@ function Shell({ teamName, season }: { teamName: string; season: string }) {
           <Route path="/mas/estadisticas" element={<StatsPage />} />
           <Route path="/mas/historial" element={<HistoryPage />} />
           <Route path="/mas/plan-semanal" element={<WeeklyPlanPage />} />
+          <Route path="/mas/plan-semanal/sesiones" element={<WeeklySessionsPage />} />
           <Route path="/mas/datos" element={<DataPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

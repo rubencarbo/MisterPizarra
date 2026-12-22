@@ -1735,6 +1735,220 @@ fieldset {
   }
 }
 
+/* ---------------------------------------------------------------- Planning semanal */
+.cal-toolbar.planner-week {
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-bottom: 0;
+}
+.planner-week h2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.planner-saved {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ok);
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .planner-saved > span {
+    display: none;
+  }
+}
+.planner-saved.busy {
+  color: var(--warn);
+}
+.planner-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--info) 9%, transparent);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.planner-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--info);
+}
+.planner {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.planner-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.planner-canvas-card {
+  padding: 8px;
+  background: var(--surface-2);
+}
+.planner-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  background: #fff;
+}
+.planner-canvas.loading {
+  opacity: 0.4;
+}
+.planner-actions {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 8px;
+}
+.planner-style,
+.planner-form {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.planner-style {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.planner-style-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.swatches {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  padding: 0;
+  cursor: pointer;
+}
+.swatch.on {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+}
+.planner-team {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-top: 10px;
+}
+.planner-crest {
+  width: 64px;
+  height: 72px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px dashed var(--line-2);
+  overflow: hidden;
+}
+.planner-crest img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.planner-crest span {
+  font-weight: 800;
+  color: var(--muted);
+}
+.planner-crest.rival {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+.planner-crest-actions {
+  margin-top: 10px;
+  gap: 6px;
+}
+.plan-day-card {
+  padding: 12px 14px 14px;
+  border-left: 4px solid var(--line-2);
+}
+.plan-day-card.k-training {
+  border-left-color: var(--ev-training);
+}
+.plan-day-card.k-match {
+  border-left-color: var(--ev-match);
+}
+.plan-day-card.k-rest {
+  box-shadow: none;
+}
+.plan-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.plan-day-head h3 {
+  margin: 0;
+}
+.plan-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  margin-top: 12px;
+}
+.plan-grid .wide {
+  grid-column: 1 / -1;
+}
+.plan-grid .input[type='time'] {
+  font-variant-numeric: tabular-nums;
+}
+.plan-rival {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+.plan-rival-actions {
+  gap: 6px;
+  margin-top: -2px;
+}
+.plan-copy {
+  margin-top: 8px;
+}
+@media (min-width: 1000px) {
+  .planner {
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 0.85fr);
+  }
+  .planner-preview {
+    position: sticky;
+    top: 12px;
+    order: 2;
+  }
+  .planner-form {
+    order: 1;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Editor de pizarra (pantalla completa)                               */
 /* ------------------------------------------------------------------ */

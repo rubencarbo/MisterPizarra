@@ -12,7 +12,8 @@ import { LangSwitch } from '../../ui/LangSwitch';
 const ITEMS = [
   { to: '/mas/ajustes', icon: 'settings', label: t('Ajustes del equipo'), hint: t('Módulos, accesos rápidos, categorías, posiciones'), perm: null },
   { to: '/mas/temporada', icon: 'calendar', label: t('Temporada'), hint: t('Fechas, días de entrenamiento y temporadas anteriores'), perm: null },
-  { to: '/mas/plan-semanal', icon: 'printer', label: t('Plan semanal'), hint: t('Imprimir o guardar en PDF'), perm: null },
+  { to: '/mas/plan-semanal', icon: 'image', label: t('Planning semanal'), hint: t('Cartel para WhatsApp en JPG o PDF'), perm: null },
+  { to: '/mas/plan-semanal/sesiones', icon: 'printer', label: t('Sesiones de la semana'), hint: t('Imprimir o guardar en PDF'), perm: null },
   { to: '/mas/estadisticas', icon: 'stats', label: t('Estadísticas'), hint: t('Asistencia, convocatorias y resultados'), perm: 'viewStats' },
   { to: '/mas/historial', icon: 'clock', label: t('Historial'), hint: t('Cambios en el calendario y resultados'), perm: null },
   { to: '/mas/datos', icon: 'archive', label: t('Datos y copias de seguridad'), hint: t('Exportar, importar y privacidad'), perm: null },

@@ -165,6 +165,39 @@ permite crear desde cero:
 - **Explicaciones plegadas**: la explicación de cada ejercicio o táctica y
   «Cómo se usa la pizarra» empiezan recogidas.
 
+## Planning semanal (para WhatsApp)
+
+Más → **Planning semanal** prepara el cartel de la semana para jugadores y
+familias y lo comparte como imagen (JPG) o lo descarga en JPG o en PDF (A4).
+
+- **Formulario con todos los datos**: nombre del equipo y escudo (por defecto el
+  de Ajustes del equipo; si no hay, se puede subir uno), la semana (flechas
+  para cambiarla) y, día a día, descanso, entreno (inicio, fin, convocatoria,
+  número de sesión, lugar y una nota) o partido (rival y su escudo, local o
+  visitante, competición, jornada, hora, convocatoria, campo, desplazamiento y
+  una nota). También una nota general para todos.
+- **No se empieza de cero cada semana**: una semana nueva copia la última que
+  se hizo. Copia horarios, convocatorias, lugares, colores y escudo. Las
+  sesiones y la jornada siguen contando (43, 44, 45 → 46, 47, 48). El rival se
+  deja en blanco. Si el calendario ya tiene el partido de esa semana, se toman
+  de él el día, el rival y la hora, y la convocatoria se pone con la misma
+  antelación. La primera vez se rellena con el calendario y los días de entreno
+  de la temporada.
+- **Escudos de los rivales recordados**: al volver a escribir el nombre de un
+  rival (segunda vuelta) aparece solo el escudo que se subió la primera vez.
+  Los lugares, rivales y desplazamientos ya usados se sugieren al escribir.
+- **Dos diseños**: horizontal (siete columnas, el partido más ancho) y en lista
+  (línea de tiempo). En la columna del partido solo sale el escudo del rival,
+  sobre un fondo suave. Hay seis colores principales apagados y seis fondos
+  suaves para el partido.
+- **Idioma del cartel**: catalán o castellano, aunque la app esté en el otro
+  idioma.
+- **Guardado automático**: cada cambio se guarda solo. Cualquier miembro del
+  cuerpo técnico puede verlo y compartirlo; cambiarlo requiere el permiso de
+  editar el calendario.
+- El plan de sesiones con ejercicios y diagramas para imprimir sigue en Más →
+  **Sesiones de la semana**.
+
 La especificación funcional está en [`docs/especificacion-funcional.md`](docs/especificacion-funcional.md)
 y las decisiones técnicas en [`docs/decisiones-tecnicas.md`](docs/decisiones-tecnicas.md).
 
@@ -261,6 +294,7 @@ src/
                operaciones de negocio, autenticación e invitaciones
   state/       equipo activo, temporada y permisos; consultas reactivas
   pages/       pantallas: Hoy, Calendario, Equipo, Preparación, Más
+               (more/planning: cartel del planning semanal y su PDF)
   ui/          componentes comunes, iconos
 firestore.rules  reglas de seguridad por equipo y por función
 tests/         Vitest (+ emulador para las reglas)

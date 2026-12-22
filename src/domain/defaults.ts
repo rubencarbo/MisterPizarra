@@ -145,7 +145,7 @@ export const SHORTCUT_LABELS: Record<ShortcutKey, string> = {
   attendance: t('Asistencia'),
   calendar: t('Calendario'),
   roster: t('Plantilla'),
-  weeklyPlan: t('Plan semanal (PDF)'),
+  weeklyPlan: t('Planning semanal'),
   stats: t('Estadísticas'),
 };
 

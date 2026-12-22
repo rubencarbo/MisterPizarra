@@ -420,3 +420,35 @@ export interface WeeklyPlan {
   createdAt: number;
   updatedAt: number;
 }
+
+/**
+ * Escudo guardado por un equipo (normalmente, los de los equipos de su liga).
+ * Se elige en el planning como escudo del rival.
+ */
+export interface TeamCrest {
+  id: ID;
+  teamId: ID;
+  name: string;
+  /** dataURL (PNG o JPEG) de 240 px como máximo. */
+  image: string;
+  /** Id en la biblioteca compartida (con Firebase). */
+  libraryId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * Escudo de la biblioteca compartida por todos los entrenadores (Firebase:
+ * `crestLibrary/{id}`; la imagen grande va aparte, en `files/full`).
+ */
+export interface LibraryCrest {
+  /** Huella de la imagen: el mismo escudo subido dos veces es el mismo documento. */
+  id: string;
+  name: string;
+  /** Prefijos de las palabras del nombre, para buscar. */
+  keywords: string[];
+  /** Miniatura JPEG de 128 px sobre blanco. */
+  thumb: string;
+  createdBy: string;
+  createdAt: number;
+}

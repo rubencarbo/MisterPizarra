@@ -1,4 +1,4 @@
-import type { Invite, StaffPermissions, Team, TeamMember } from '../domain/types';
+import type { Invite, LibraryCrest, StaffPermissions, Team, TeamMember } from '../domain/types';
 import type { DataStore, StoreUser, Unsub } from './store';
 import { LOCAL_USER, LocalStore } from './local';
 
@@ -24,11 +24,28 @@ export interface InviteApi {
   leave(teamId: string): Promise<void>;
 }
 
+/**
+ * Biblioteca de escudos compartida por todos los entrenadores (solo con
+ * Firebase). Lo que sube uno queda disponible para los demás.
+ */
+export interface CrestLibraryApi {
+  /** Escudos cuyo nombre encaja con la búsqueda; sin búsqueda, los últimos subidos. */
+  search(query: string): Promise<LibraryCrest[]>;
+  /** Imagen grande de un escudo. */
+  image(id: string): Promise<string | undefined>;
+  /**
+   * Añade un escudo (`id` = huella de la imagen). Si ya estaba, no lo toca.
+   * No espera al servidor: sin conexión se envía al volver la red.
+   */
+  add(crest: { id: string; name: string; image: string; thumb: string }): Promise<void>;
+}
+
 export interface Backend {
   mode: 'local' | 'cloud';
   store: DataStore;
   auth: AuthApi;
   invites?: InviteApi;
+  crestLibrary?: CrestLibraryApi;
   /** Nombre del proyecto de Firebase, para mostrarlo en Ajustes. */
   projectId?: string;
   emulator?: boolean;

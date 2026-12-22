@@ -22,6 +22,8 @@ const OWNER = 'owner';
 const ASSIST = 'assist'; // ayudante con permisos limitados
 const OUTSIDER = 'outsider';
 const NEWBIE = 'newbie';
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
 const team = (id = 't1') => ({
   id,
@@ -239,5 +241,46 @@ describe.skipIf(!emulator)('reglas de Firestore', () => {
   it('solo el propietario borra el equipo', async () => {
     await assertFails(db(ASSIST).doc('teams/t1').delete());
     await assertSucceeds(db(OWNER).doc('teams/t1').delete());
+  });
+
+  it('escudos del equipo: los ve el cuerpo técnico y nadie de fuera', async () => {
+    const row = { id: 'c1', teamId: 't1', name: 'UE Rocamar', image: PNG, createdAt: 1, updatedAt: 1 };
+    await assertSucceeds(db(OWNER).doc('teams/t1/crests/c1').set(row));
+    await assertSucceeds(db(ASSIST).doc('teams/t1/crests/c1').get());
+    await assertFails(db(OUTSIDER).doc('teams/t1/crests/c1').get());
+    await assertFails(db(OUTSIDER).doc('teams/t1/crests/c2').set({ ...row, id: 'c2' }));
+  });
+
+  it('biblioteca de escudos: cualquier cuenta la lee y añade; solo quien sube un escudo lo cambia o lo borra', async () => {
+    const crest = (by: string, extra: object = {}) => ({ id: 'h1', name: 'UE Rocamar', keywords: ['ue', 'ro', 'roc', 'rocamar'], thumb: JPG, createdBy: by, createdAt: 1, ...extra });
+    const add = (uid: string, data: object = crest(uid), image = PNG) => {
+      const f = db(uid);
+      const b = f.batch();
+      b.set(f.doc('crestLibrary/h1'), data);
+      b.set(f.doc('crestLibrary/h1/files/full'), { image });
+      return b.commit();
+    };
+    await assertFails(db().collection('crestLibrary').get());
+    await assertFails(add(OUTSIDER, crest(OWNER)));
+    await assertFails(add(OUTSIDER, crest(OUTSIDER, { extra: 1 })));
+    await assertFails(add(OUTSIDER, crest(OUTSIDER, { id: 'otro' })));
+    await assertFails(add(OUTSIDER, crest(OUTSIDER, { name: '' })));
+    await assertFails(add(OUTSIDER, crest(OUTSIDER), 'javascript:alert(1)'));
+    await assertFails(add(OUTSIDER, crest(OUTSIDER, { thumb: 'data:image/jpeg;base64,' + 'A'.repeat(70000) })));
+    await assertSucceeds(add(OUTSIDER));
+    // Un entrenador de otro equipo lo encuentra y lo descarga.
+    await assertSucceeds(db(OWNER).collection('crestLibrary').where('keywords', 'array-contains', 'roc').get());
+    await assertSucceeds(db(OWNER).doc('crestLibrary/h1/files/full').get());
+    // Pero no puede pisarlo, cambiarle el nombre ni borrarlo.
+    await assertFails(add(OWNER));
+    await assertFails(db(OWNER).doc('crestLibrary/h1').update({ name: 'Otro' }));
+    await assertFails(db(OWNER).doc('crestLibrary/h1').delete());
+    await assertFails(db(OWNER).doc('crestLibrary/h1/files/full').delete());
+    // Quien lo subió cambia el nombre (no la imagen) o lo borra.
+    await assertSucceeds(db(OUTSIDER).doc('crestLibrary/h1').update({ name: 'UE Rocamar B', keywords: ['ue'] }));
+    await assertFails(db(OUTSIDER).doc('crestLibrary/h1').update({ thumb: JPG + 'A' }));
+    await assertFails(db(OUTSIDER).doc('crestLibrary/h1/files/full').set({ image: PNG }));
+    await assertSucceeds(db(OUTSIDER).doc('crestLibrary/h1/files/full').delete());
+    await assertSucceeds(db(OUTSIDER).doc('crestLibrary/h1').delete());
   });
 });

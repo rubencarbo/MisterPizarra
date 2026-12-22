@@ -133,6 +133,7 @@ service cloud.firestore {
           : col == 'boards' ? hasPerm(t, data.get('kind', 'tactic') == 'exercise' ? 'editExercises' : 'editTactics')
           : col == 'settings' ? hasPerm(t, 'manageSettings')
           : col == 'plans' ? hasPerm(t, 'editEvents')
+          : col == 'crests' ? hasPerm(t, 'editEvents')
           : false;
       }
 
@@ -142,6 +143,50 @@ service cloud.firestore {
           && request.resource.data.teamId == teamId
           && canWrite(col, request.resource.data);
         allow delete: if signedIn() && canWrite(col, resource.data);
+      }
+    }
+
+    // ------------------------------------------- biblioteca de escudos compartida
+    //
+    // Escudos que suben los entrenadores para el planning; los ve cualquier
+    // cuenta. Solo quien subió un escudo puede cambiarle el nombre o borrarlo.
+    // La imagen grande va en files/full para que buscar solo descargue
+    // miniaturas.
+
+    function validImage(s, max) {
+      return s is string && s.size() < max && s.matches('data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+');
+    }
+
+    function validCrestName(d) {
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.keywords is list && d.keywords.size() <= 120;
+    }
+
+    match /crestLibrary/{crestId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['id', 'name', 'keywords', 'thumb', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['id', 'name', 'keywords', 'thumb', 'createdBy', 'createdAt'])
+        && request.resource.data.id == crestId
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is int
+        && validCrestName(request.resource.data)
+        && validImage(request.resource.data.thumb, 60000);
+      allow update: if signedIn()
+        && resource.data.createdBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'keywords'])
+        && validCrestName(request.resource.data);
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+
+      match /files/{file} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && file == 'full'
+          && getAfter(/databases/$(database)/documents/crestLibrary/$(crestId)).data.createdBy == request.auth.uid
+          && request.resource.data.keys().hasOnly(['image'])
+          && validImage(request.resource.data.image, 400000);
+        allow delete: if signedIn()
+          && get(/databases/$(database)/documents/crestLibrary/$(crestId)).data.createdBy == request.auth.uid;
       }
     }
 

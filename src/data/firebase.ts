@@ -11,7 +11,9 @@ import {
   getDoc,
   getDocs,
   initializeFirestore,
+  limit,
   onSnapshot,
+  orderBy,
   persistentLocalCache,
   persistentMultipleTabManager,
   query,
@@ -40,9 +42,10 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
-import type { Invite, Team } from '../domain/types';
+import type { Invite, LibraryCrest, Team } from '../domain/types';
+import { crestKeywords, matchesQuery, searchToken, sortByQuery } from '../domain/crests';
 import { chunk, clean, docId, teamInfo, type Col, type Cond, type DataStore, type Op, type StoreUser } from './store';
-import { reportWriteError, type AuthApi, type Backend, type FirebaseEnv, type InviteApi } from './backend';
+import { reportWriteError, type AuthApi, type Backend, type CrestLibraryApi, type FirebaseEnv, type InviteApi } from './backend';
 import { t } from '../i18n';
 
 const toUser = (u: User | null): StoreUser | null =>
@@ -54,6 +57,8 @@ const toUser = (u: User | null): StoreUser | null =>
  *   teams/{teamId}                 datos del equipo + miembros y permisos
  *   teams/{teamId}/{col}/{docId}   temporadas, eventos, jugadores, ejercicios…
  *   invites/{code}                 invitaciones al cuerpo técnico
+ *   crestLibrary/{id}              escudos compartidos por todos (miniatura)
+ *   crestLibrary/{id}/files/full   imagen grande del escudo
  *
  * La caché persistente permite trabajar sin conexión (en el campo, en el
  * vestuario): las escrituras se aplican al momento en local y se envían al
@@ -314,11 +319,40 @@ export async function createFirebaseBackend(env: FirebaseEnv): Promise<Backend> 
     },
   };
 
+  const crestLibrary: CrestLibraryApi = {
+    async search(text) {
+      const lib = collection(fs, 'crestLibrary');
+      const token = searchToken(text);
+      const s = await getDocs(token ? query(lib, where('keywords', 'array-contains', token), limit(60)) : query(lib, orderBy('createdAt', 'desc'), limit(24)));
+      const rows = s.docs.map((d) => d.data() as LibraryCrest).filter((c) => matchesQuery(c.name, text));
+      return token ? sortByQuery(rows, text) : rows;
+    },
+    async image(id) {
+      const s = await getDoc(doc(fs, 'crestLibrary', id, 'files', 'full'));
+      return s.exists() ? (s.data().image as string) : undefined;
+    },
+    async add({ id, name, image, thumb }) {
+      const ref = doc(fs, 'crestLibrary', id);
+      try {
+        if ((await getDoc(ref)).exists()) return;
+      } catch {
+        // Sin conexión y sin caché: se intenta crear igualmente.
+      }
+      const row: LibraryCrest = { id, name: name.trim().slice(0, 80), keywords: crestKeywords(name), thumb, createdBy: auth.currentUser!.uid, createdAt: Date.now() };
+      const b = writeBatch(fs);
+      b.set(ref, row);
+      b.set(doc(ref, 'files', 'full'), { image });
+      // Si otro entrenador lo subió a la vez, las reglas rechazan este lote: no pasa nada.
+      b.commit().catch((e) => console.warn('Biblioteca de escudos', e));
+    },
+  };
+
   return {
     mode: 'cloud',
     store: new CloudStore(fs, auth),
     auth: api,
     invites,
+    crestLibrary,
     projectId: env.projectId,
     emulator: env.emulator,
   };

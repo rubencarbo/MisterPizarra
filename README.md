@@ -183,9 +183,22 @@ familias y lo comparte como imagen (JPG) o lo descarga en JPG o en PDF (A4).
   de él el día, el rival y la hora, y la convocatoria se pone con la misma
   antelación. La primera vez se rellena con el calendario y los días de entreno
   de la temporada.
-- **Escudos de los rivales recordados**: al volver a escribir el nombre de un
-  rival (segunda vuelta) aparece solo el escudo que se subió la primera vez.
-  Los lugares, rivales y desplazamientos ya usados se sugieren al escribir.
+- **Escudos de los rivales**: el botón «Elegir escudo» abre una ventana con
+  buscador:
+  - **Tus escudos**: los que ha guardado el equipo (normalmente, los de su
+    liga) y los que ya salieron en plannings anteriores. Se pueden subir varios
+    a la vez; el nombre del archivo propone el nombre del equipo, que se
+    revisa antes de guardar. Con «Editar» se cambia el nombre o se quita un
+    escudo de la lista.
+  - **Biblioteca compartida** (con Firebase): cada escudo que sube un
+    entrenador queda guardado para todos los demás, de cualquier equipo. Sin
+    buscar se ven los últimos añadidos; al escribir, los que coinciden con el
+    nombre. Al elegir uno se copia a «Tus escudos».
+  - Elegir un escudo pone también el nombre del rival si estaba vacío, y al
+    escribir el nombre de un equipo guardado aparece solo su escudo. Los
+    márgenes transparentes de la imagen se recortan, para que todos los
+    escudos se vean del mismo tamaño en el cartel.
+- Los lugares, rivales y desplazamientos ya usados se sugieren al escribir.
 - **Dos diseños**: horizontal (siete columnas, el partido más ancho) y en lista
   (línea de tiempo). En la columna del partido solo sale el escudo del rival,
   sobre un fondo suave. Hay seis colores principales apagados y seis fondos
@@ -296,7 +309,8 @@ src/
   pages/       pantallas: Hoy, Calendario, Equipo, Preparación, Más
                (more/planning: cartel del planning semanal y su PDF)
   ui/          componentes comunes, iconos
-firestore.rules  reglas de seguridad por equipo y por función
+firestore.rules  reglas de seguridad por equipo y por función, y de la
+               biblioteca de escudos compartida
 tests/         Vitest (+ emulador para las reglas)
 demo/          demo de la pizarra publicada como artefacto
 ```

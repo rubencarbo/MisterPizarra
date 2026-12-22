@@ -163,6 +163,38 @@ funcione bien en un móvil en la banda del campo, sin cobertura.
   semana anterior (`domain/weeklyPlan.ts`) es una función pura con sus
   pruebas.
 
+## Escudos: los del equipo y una biblioteca compartida
+
+- **Por qué no se leen de la web de la federación**: fcf.cat tiene una
+  protección contra programas automáticos (un reto de AWS WAF que solo supera
+  un navegador de verdad), así que una función en un servidor recibiría una
+  página vacía. Saltarse esa protección no es aceptable y además se rompería
+  cada vez que la cambien. Los escudos los sube el entrenador, una vez por
+  temporada, y se comparten entre todos.
+- **Escudos del equipo**: colección `crests` del equipo (también en modo local),
+  con el nombre y la imagen. Se guardan con el permiso `editEvents`, como el
+  planning, y los ve todo el cuerpo técnico.
+- **Biblioteca compartida** (solo con Firebase): `crestLibrary/{id}` con el
+  nombre, las palabras para buscar y una miniatura JPEG de 128 px (unos
+  6 kB), y la imagen de 240 px aparte, en `crestLibrary/{id}/files/full`. Buscar
+  solo descarga miniaturas; la imagen grande se descarga una vez, al elegir.
+- **Sin duplicados**: el id es la huella SHA-256 de la imagen. Si dos
+  entrenadores suben el mismo archivo, es el mismo documento (el primero que
+  lo subió pone el nombre).
+- **Búsqueda sin servicios externos**: Firestore no busca texto, así que cada
+  escudo guarda los prefijos de las palabras del nombre (`keywords`). Se
+  consulta con `array-contains` por la palabra más larga de la búsqueda y el
+  resto se filtra en el cliente («ue roc» encuentra «UE Rocamar»). No hace
+  falta ningún índice compuesto.
+- **Reglas**: cualquier cuenta con sesión lee la biblioteca y añade escudos a
+  su nombre (con tamaño máximo y solo PNG o JPEG en dataURL). Solo quien subió
+  un escudo puede cambiarle el nombre o borrarlo; nadie puede cambiar la
+  imagen. No hay moderación: si hiciera falta, se añadiría un campo de
+  «oculto» que solo pueda tocar un administrador.
+- **Coste**: todo cabe en el plan gratuito Spark (no hacen falta funciones ni
+  Cloud Storage, que exigen el plan Blaze). Las escrituras en la biblioteca se
+  hacen por detrás y, sin conexión, se envían al volver la red.
+
 ## Pruebas
 
 - **Vitest** para el dominio (recurrencia y cambios de pauta), el motor de

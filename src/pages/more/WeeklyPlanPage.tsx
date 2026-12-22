@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { PlanDay, PlanDayKind, PlanLayout, WeeklyPlan } from '../../domain/types';
+import type { PlanDay, PlanDayKind, PlanLayout, TeamCrest, WeeklyPlan } from '../../domain/types';
+import { pastRivalCrests } from '../../domain/crests';
 import { addDaysISO, capitalize, fmt, todayISO, toISO, weekStart, weekTitle } from '../../domain/dates';
 import {
   PLAN_ACCENTS,
@@ -23,6 +24,7 @@ import { Field, PageHeader, Segmented, downloadBlob, readImageFile, slugify, use
 import { getLang, t } from '../../i18n';
 import { POSTER_SIZE, canvasBlob, drawPoster, loadPosterAssets, renderPoster } from './planning/poster';
 import { jpegToPdf } from './planning/pdf';
+import { CrestPicker, type PickedCrest } from './planning/CrestPicker';
 
 const KINDS: { value: PlanDayKind; label: string }[] = [
   { value: 'rest', label: t('Descanso') },
@@ -43,6 +45,7 @@ export function WeeklyPlanPage() {
   const nav = useNavigate();
   const ui = useUI();
   const plans = useCol<WeeklyPlan>(team.id, 'plans');
+  const teamCrests = useCol<TeamCrest>(team.id, 'crests');
   const events = useSeasonEvents();
   const [week, setWeek] = useState(() => weekStart(todayISO()));
   const [draft, setDraft] = useState<WeeklyPlan | null>(null);
@@ -105,7 +108,14 @@ export function WeeklyPlanPage() {
   };
 
   const sugg = useMemo(() => planSuggestions(plans ?? []), [plans]);
-  const crests = useMemo(() => rivalCrests(plans ?? []), [plans]);
+  // Escudo por nombre del rival: los guardados por el equipo y los de plannings anteriores.
+  const crests = useMemo(() => {
+    const m = rivalCrests(plans ?? []);
+    for (const c of teamCrests ?? []) m.set(rivalKey(c.name), c.image);
+    return m;
+  }, [plans, teamCrests]);
+  const past = useMemo(() => pastRivalCrests(plans ?? []), [plans]);
+  const rivals = useMemo(() => [...new Set([...(teamCrests ?? []).map((c) => c.name), ...sugg.rivals])].sort((a, b) => a.localeCompare(b, 'es')), [teamCrests, sugg.rivals]);
   const venues = useMemo(() => [...new Set([...season.venues, ...sugg.venues])], [season.venues, sugg.venues]);
   const competitions = useMemo(() => [...new Set([...season.competitions, ...sugg.competitions])], [season.competitions, sugg.competitions]);
 
@@ -300,9 +310,11 @@ export function WeeklyPlanPage() {
               onChange={(patch) => setDay(i, patch)}
               onCopyToAll={() => update((p) => copyTrainingToAll(p, i))}
               crests={crests}
+              teamCrests={teamCrests ?? []}
+              past={past}
               venues={venues}
               competitions={competitions}
-              rivals={sugg.rivals}
+              rivals={rivals}
               travel={sugg.travel}
             />
           ))}
@@ -351,6 +363,8 @@ function DayEditor({
   onChange,
   onCopyToAll,
   crests,
+  teamCrests,
+  past,
   venues,
   competitions,
   rivals,
@@ -363,12 +377,15 @@ function DayEditor({
   onChange: (patch: Partial<PlanDay>) => void;
   onCopyToAll: () => void;
   crests: Map<string, string>;
+  teamCrests: TeamCrest[];
+  past: PickedCrest[];
   venues: string[];
   competitions: string[];
   rivals: string[];
   travel: string[];
 }) {
   const id = `pd${index}`;
+  const [picking, setPicking] = useState(false);
   const title = capitalize(fmt(date, "EEEE d"));
   const trainings = plan.days.filter((d) => d.kind === 'training').length;
   const text = (k: keyof PlanDay) => ({
@@ -449,21 +466,33 @@ function DayEditor({
       {day.kind === 'match' && (
         <div className="plan-grid">
           <div className="plan-rival wide">
-            <div className="planner-crest rival" aria-hidden>
+            <button type="button" className="planner-crest rival" onClick={() => setPicking(true)} aria-label={day.rivalCrest ? t('Cambiar escudo') : t('Elegir escudo')}>
               {day.rivalCrest ? <img src={day.rivalCrest} alt="" /> : <span>{day.rival ? initials(day.rival) : '?'}</span>}
-            </div>
+            </button>
             <Field label={t('Rival')} className="grow">
               <input className="input" list="plan-rivals" value={day.rival ?? ''} onChange={(e) => setRival(e.target.value)} placeholder={t('Nombre del rival')} />
             </Field>
           </div>
           <div className="row wrap wide plan-rival-actions">
-            <ImageButton label={day.rivalCrest ? t('Cambiar escudo del rival') : t('Subir escudo del rival')} onImage={(rivalCrest) => onChange({ rivalCrest })} />
+            <button type="button" className="btn sm" onClick={() => setPicking(true)}>
+              <Icon name="image" size={16} /> {day.rivalCrest ? t('Cambiar escudo') : t('Elegir escudo')}
+            </button>
             {day.rivalCrest && (
               <button type="button" className="btn sm ghost" onClick={() => onChange({ rivalCrest: undefined })}>
                 {t('Quitar escudo')}
               </button>
             )}
           </div>
+          <CrestPicker
+            open={picking}
+            onClose={() => setPicking(false)}
+            teamId={plan.teamId}
+            crests={teamCrests}
+            past={past}
+            initialQuery={day.rival ?? ''}
+            current={day.rivalCrest}
+            onPick={(c) => onChange({ rivalCrest: c.image, rival: day.rival?.trim() ? day.rival : c.name })}
+          />
           <Field label={t('Hora del partido')}>
             <input className="input" type="time" {...text('start')} />
           </Field>

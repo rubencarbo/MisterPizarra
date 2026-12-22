@@ -53,6 +53,7 @@ const TX = {
     updated: 'Actualitzat el {d}',
     tbd: 'Rival per confirmar',
     days: ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'],
+    short: ['DL', 'DT', 'DC', 'DJ', 'DV', 'DS', 'DG'],
   },
   es: {
     weekly: 'PLANNING SEMANAL',
@@ -75,6 +76,7 @@ const TX = {
     updated: 'Actualizado el {d}',
     tbd: 'Rival por confirmar',
     days: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
+    short: ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'],
   },
 } as const;
 
@@ -123,12 +125,6 @@ const roundLabel = (r: string | undefined, tx: Texts) => {
   const v = (r ?? '').trim();
   if (!v) return '';
   return /^\d+$/.test(v) ? fill(tx.round, { n: v }) : v;
-};
-
-const roundShort = (r: string | undefined) => {
-  const v = (r ?? '').trim();
-  if (!v) return '';
-  return /^\d+$/.test(v) ? `J${v}` : v.toUpperCase();
 };
 
 // ---------------------------------------------------------------------------
@@ -232,16 +228,25 @@ function tw(ctx: Ctx, text: string, s: TS): number {
   return Math.max(0, w - (s.ls ?? 0) * s.size);
 }
 
-/** Dibuja una línea dentro de una caja de alto `lh` que empieza en `top`. */
-function line(ctx: Ctx, text: string, x: number, top: number, lh: number, s: TS) {
+/** Dibuja un texto con su línea base en `baseline`. */
+function at(ctx: Ctx, text: string, x: number, baseline: number, s: TS) {
   setFont(ctx, s);
-  const fam = s.fam ?? 'inter';
-  const base = top + (lh - CONTENT[fam] * s.size) / 2 + ASC[fam] * s.size;
   let dx = 0;
   // Con espaciado, el texto centrado o a la derecha se desplaza por el hueco final.
   if (s.ls && s.align === 'center') dx = (s.ls * s.size) / 2;
   if (s.ls && s.align === 'right') dx = s.ls * s.size;
-  ctx.fillText(text, x + dx, base);
+  ctx.fillText(text, x + dx, baseline);
+}
+
+/** Línea base de un texto centrado en una caja de alto `lh` que empieza en `top`. */
+function baseOf(top: number, lh: number, s: TS): number {
+  const fam = s.fam ?? 'inter';
+  return top + (lh - CONTENT[fam] * s.size) / 2 + ASC[fam] * s.size;
+}
+
+/** Dibuja una línea dentro de una caja de alto `lh` que empieza en `top`. */
+function line(ctx: Ctx, text: string, x: number, top: number, lh: number, s: TS) {
+  at(ctx, text, x, baseOf(top, lh, s), s);
 }
 
 /** Tamaño de letra para que el texto quepa en una línea. */
@@ -455,11 +460,11 @@ export function drawPoster(ctx: Ctx, input: PosterInput) {
   else drawHorizontal(ctx, input);
 }
 
-const isTraining = (d: PlanDay) => d.kind === 'training';
-
-function matchBadge(d: PlanDay, tx: Texts): string[] {
-  const second = [roundShort(d.round), (d.competition ?? '').trim().toUpperCase()].filter(Boolean).join(' · ');
-  return second ? [tx.match, second] : [tx.match];
+/** Mayor tamaño (hasta `max`) con el que caben todos los textos en su ancho. */
+function commonSize(ctx: Ctx, items: { text: string; maxW: number }[], s: TS, max: number, min = 8): number {
+  let size = max;
+  for (const it of items) size = Math.min(size, fit(ctx, it.text, it.maxW, { ...s, size: max }, min).size);
+  return size;
 }
 
 // ------------------------------------------------------------- horizontal
@@ -470,6 +475,10 @@ function drawHorizontal(ctx: Ctx, { plan, assets, updated }: PosterInput) {
   const A = plan.accent;
   const INK = '#111827';
   const MUTED = '#5b6472';
+  /** Días libres: discretos, que no distraigan. */
+  const REST_BG = '#f6f7f9';
+  const REST_INK = '#98a1ae';
+  const REST_NUM = '#b4bcc7';
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
 
@@ -507,18 +516,70 @@ function drawHorizontal(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     colBottom = ny - 14;
   }
 
-  // Columnas
+  // Columnas: los días libres, estrechos; el partido, el más ancho.
   const top = y;
+  const h = colBottom - top;
   const GAP = 10;
-  const weight = (d: PlanDay) => (d.kind === 'match' ? 2 : d.kind === 'training' ? 1.25 : 0.75);
-  const total = plan.days.reduce((s, d) => s + weight(d), 0);
-  const unit = (R - L - GAP * 6) / total;
+  const weight = (d: PlanDay) => (d.kind === 'match' ? 2 : d.kind === 'training' ? 1.25 : 0.45);
+  const room = R - L - GAP * 6;
+  const rests = plan.days.filter((d) => d.kind === 'rest').length;
+  const activeWeight = plan.days.reduce((s, d) => s + (d.kind === 'rest' ? 0 : weight(d)), 0);
+  let unit = room / (activeWeight + rests * 0.45);
+  // Estrecha, pero sin que «Descans» quede ilegible.
+  const restW = rests === 7 ? room / 7 : Math.max(62, unit * 0.45);
+  if (activeWeight) unit = (room - rests * restW) / activeWeight;
+  const widths = plan.days.map((d) => (d.kind === 'rest' ? restW : unit * weight(d)));
+  const pad = (d: PlanDay) => (d.kind === 'match' ? 18 : 14);
+
+  // Cabecera de cada día: todos en la misma línea base. Los días con
+  // actividad, iguales entre sí; los libres, abreviados y en gris claro.
+  const NAME_B = top + 34.6;
+  const NUM_B = top + 78.6;
+  const CONTENT_TOP = top + 86;
+  const nameS: TS = {
+    size: commonSize(
+      ctx,
+      plan.days.flatMap((d, i) => (d.kind === 'rest' ? [] : [{ text: tx.days[i].toUpperCase(), maxW: widths[i] - pad(d) * 2 }])),
+      { weight: 700, ls: 0.04, size: 14 },
+      14,
+      9,
+    ),
+    weight: 700,
+    ls: 0.04,
+    color: MUTED,
+  };
+  const restNameS: TS = {
+    size: commonSize(
+      ctx,
+      plan.days.flatMap((d, i) => (d.kind === 'rest' ? [{ text: tx.short[i], maxW: widths[i] - 8 }] : [])),
+      { weight: 700, ls: 0.06, size: 12 },
+      12,
+      8,
+    ),
+    weight: 700,
+    ls: 0.06,
+    color: REST_INK,
+    align: 'center',
+  };
+  const restLabelS: TS = {
+    size: commonSize(
+      ctx,
+      plan.days.flatMap((d, i) => (d.kind === 'rest' ? [{ text: tx.rest, maxW: widths[i] - 8 }] : [])),
+      { weight: 600, size: 12 },
+      12,
+      8,
+    ),
+    weight: 600,
+    color: REST_INK,
+    align: 'center',
+  };
+
   let x = L;
   plan.days.forEach((d, i) => {
-    const w = unit * weight(d);
-    if (d.kind === 'rest') restCol(ctx, d, i, x, top, w, colBottom - top, tx);
-    else if (d.kind === 'training') trainingCol(ctx, d, i, x, top, w, colBottom - top, tx, A);
-    else matchCol(ctx, d, i, x, top, w, colBottom - top, tx, A, plan.soft, assets.rivals[i] ?? null);
+    const w = widths[i];
+    if (d.kind === 'rest') restCol(d, i, x, w);
+    else if (d.kind === 'training') trainingCol(d, i, x, w);
+    else matchCol(d, i, x, w, assets.rivals[i] ?? null);
     x += w + GAP;
   });
 
@@ -526,45 +587,49 @@ function drawHorizontal(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     return dfmt(addDaysISO(plan.weekStart, i), 'd', plan.lang);
   }
 
-  function restCol(ctx: Ctx, d: PlanDay, i: number, x: number, top: number, w: number, h: number, tx: Texts) {
-    rrect(ctx, x, top, w, h, 14);
-    ctx.fillStyle = '#f2f4f7';
-    ctx.fill();
-    const cx = x + w / 2;
-    const name = tx.days[i].toUpperCase();
-    line(ctx, name, cx, top + 16, 16, fit(ctx, name, w - 12, { size: 13, weight: 700, ls: 0.04, color: MUTED, align: 'center' }, 9));
-    line(ctx, dayNumber(i), cx, top + 32, 46, { fam: 'barlow', size: 44, weight: 800, color: '#7b8494', align: 'center' });
-    const noteLines = d.note ? wrap(ctx, d.note, w - 14, { size: 13 }, 4) : [];
-    const label = fit(ctx, tx.rest, w - 10, { size: 16, weight: 600, color: MUTED, align: 'center' }, 11);
-    const ch = 24 + 8 + 20 + (noteLines.length ? 8 + noteLines.length * 17 : 0);
-    const areaTop = top + 78;
-    const cy = areaTop + (top + h - 16 - areaTop - ch) / 2;
-    icon(ctx, 'moon', cx - 12, cy, 24, MUTED, 2);
-    line(ctx, tx.rest, cx, cy + 32, 20, label);
-    noteLines.forEach((l, k) => line(ctx, l, cx, cy + 60 + k * 17, 17, { size: 13, color: MUTED, align: 'center' }));
+  /** Nombre y número de un día con actividad (alineado a la izquierda). */
+  function activeHead(i: number, x0: number) {
+    at(ctx, tx.days[i].toUpperCase(), x0, NAME_B, nameS);
+    at(ctx, dayNumber(i), x0, NUM_B, { fam: 'barlow', size: 44, weight: 800, color: INK });
   }
 
-  function trainingCol(ctx: Ctx, d: PlanDay, i: number, x: number, top: number, w: number, h: number, tx: Texts, A: string) {
-    rrect(ctx, x + 0.75, top + 0.75, w - 1.5, h - 1.5, 14);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#e3e7ee';
-    ctx.stroke();
+  /** Franja de color arriba: marca los días con actividad. */
+  function topBar(x: number, w: number) {
     ctx.save();
     rrect(ctx, x, top, w, h, 14);
     ctx.clip();
     ctx.fillStyle = A;
     ctx.fillRect(x, top, w, 5);
     ctx.restore();
+  }
+
+  function restCol(d: PlanDay, i: number, x: number, w: number) {
+    rrect(ctx, x, top, w, h, 12);
+    ctx.fillStyle = REST_BG;
+    ctx.fill();
+    const cx = x + w / 2;
+    at(ctx, tx.short[i], cx, NAME_B, restNameS);
+    at(ctx, dayNumber(i), cx, NUM_B, { fam: 'barlow', size: 30, weight: 800, color: REST_NUM, align: 'center' });
+    const noteLines = d.note ? wrap(ctx, d.note, w - 8, { size: 11 }, 5) : [];
+    const ch = 18 + 6 + 15 + (noteLines.length ? 6 + noteLines.length * 14 : 0);
+    const cy = CONTENT_TOP + (top + h - 16 - CONTENT_TOP - ch) / 2;
+    icon(ctx, 'moon', cx - 9, cy, 18, REST_NUM, 2);
+    line(ctx, tx.rest, cx, cy + 24, 15, restLabelS);
+    noteLines.forEach((l, k) => line(ctx, l, cx, cy + 45 + k * 14, 14, { size: 11, color: REST_INK, align: 'center' }));
+  }
+
+  function trainingCol(d: PlanDay, i: number, x: number, w: number) {
+    rrect(ctx, x + 0.75, top + 0.75, w - 1.5, h - 1.5, 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#e3e7ee';
+    ctx.stroke();
+    topBar(x, w);
 
     const x0 = x + 14;
     const iw = w - 28;
-    let y = top + 21;
-    const name = tx.days[i].toUpperCase();
-    line(ctx, name, x0, y, 17, fit(ctx, name, iw, { size: 14, weight: 700, ls: 0.04, color: MUTED }, 9));
-    line(ctx, dayNumber(i), x0, y + 17, 46, { fam: 'barlow', size: 44, weight: 800, color: INK });
-    const topEnd = y + 63;
+    activeHead(i, x0);
 
     // Abajo: convocatoria y lugar
     const items: { icon: IconName; label: string; lines: string[]; size: number; lh: number }[] = [];
@@ -595,7 +660,7 @@ function drawHorizontal(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     const timeS = d.start ? fit(ctx, d.start, iw, { fam: 'barlow', size: 54, weight: 800, color: INK }, 30) : null;
     const until = d.end ? fill(tx.until, { t: d.end }) : '';
     const mh = 16 + (ses ? 23 : 0) + (timeS ? 12 + 54 : 0) + (until ? 22 : 0) + (noteLines.length ? 10 + noteLines.length * 18 : 0);
-    let my = topEnd + Math.max(12, (bottomTop - topEnd - mh) / 2);
+    let my = CONTENT_TOP + Math.max(10, (bottomTop - CONTENT_TOP - mh) / 2);
     line(ctx, tx.training, x0, my, 16, fit(ctx, tx.training, iw, { size: 13, weight: 800, ls: 0.1, color: A }, 8));
     my += 16;
     if (ses) {
@@ -613,32 +678,19 @@ function drawHorizontal(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     noteLines.forEach((l, k) => line(ctx, l, x0, my + 10 + k * 18, 18, { size: 14, color: MUTED }));
   }
 
-  function matchCol(ctx: Ctx, d: PlanDay, i: number, x: number, top: number, w: number, h: number, tx: Texts, A: string, soft: string, img: HTMLImageElement | null) {
+  function matchCol(d: PlanDay, i: number, x: number, w: number, img: HTMLImageElement | null) {
     rrect(ctx, x, top, w, h, 14);
-    ctx.fillStyle = soft;
+    ctx.fillStyle = plan.soft;
     ctx.fill();
+    topBar(x, w);
     const x0 = x + 18;
     const iw = w - 36;
     const SUB = '#4b5563';
-    const name = tx.days[i].toUpperCase();
-    const y = top + 16;
+    activeHead(i, x0);
 
-    // Insignia «PARTIT · J12 · LLIGA»
-    const badge = matchBadge(d, tx);
-    let bs: TS = { size: 12, weight: 800, ls: 0.1, color: A, align: 'center' };
-    const numW = tw(ctx, dayNumber(i), { fam: 'barlow', size: 44, weight: 800 });
-    const nameW = tw(ctx, name, { size: 14, weight: 700, ls: 0.04 });
-    const room = iw - Math.max(numW, nameW) - 10;
-    for (const b of badge) bs = fit(ctx, b, room - 20, bs, 8);
-    const bw = Math.min(room, Math.max(...badge.map((b) => tw(ctx, b, bs))) + 22);
-    const bh = badge.length * bs.size * 1.3 + 12;
-    rrect(ctx, x0 + iw - bw, y + 2, bw, bh, Math.min(bh / 2, 16));
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    badge.forEach((b, k) => line(ctx, b, x0 + iw - bw / 2, y + 8 + k * bs.size * 1.3, bs.size * 1.3, bs));
-    line(ctx, name, x0, y, 17, fit(ctx, name, Math.max(40, iw - bw - 8), { size: 14, weight: 700, ls: 0.04, color: SUB }, 9));
-    line(ctx, dayNumber(i), x0, y + 17, 46, { fam: 'barlow', size: 44, weight: 800, color: INK });
-    const topEnd = Math.max(y + 63, y + 2 + bh);
+    // «PARTIT» y «Jornada 12 · Lliga», como «ENTRENAMENT» y «Sessió 43»
+    const second = [roundLabel(d.round, tx), (d.competition ?? '').trim()].filter(Boolean).join(' · ');
+    const labelH = 16 + (second ? 23 : 0) + 12;
 
     // Información
     const rows: { icon: IconName; segs: Seg[] }[] = [];
@@ -648,7 +700,10 @@ function drawHorizontal(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     if (d.note) rows.push({ icon: 'info', segs: [{ text: d.note }] });
     const rowLines = rows.map((r) => {
       const full = r.segs.map((s) => s.text).join(' ');
-      if (r.segs.length === 2 && segsWidth(ctx, r.segs, 15) > iw - 26) return [[r.segs[0]], [r.segs[1]]] as Seg[][];
+      if (r.segs.length === 2 && segsWidth(ctx, r.segs, 15) > iw - 26) {
+        const first = wrap(ctx, r.segs[0].text, iw - 26, { size: 15 }, 2).map((l) => [{ text: l }]);
+        return [...first, [r.segs[1]]] as Seg[][];
+      }
       if (r.segs.length === 2) return [r.segs];
       return wrap(ctx, full, iw - 26, { size: 15 }, 3).map((l) => [{ text: l }]);
     });
@@ -659,31 +714,36 @@ function drawHorizontal(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     const sub = d.home === undefined ? '' : d.home ? tx.home : tx.away;
     const timeH = d.start ? 86 : 0;
     const bottom = top + h - 20;
-    let crest = 96;
+    let crest = 88;
     let rs = fit(ctx, rivalText, iw - 24, { fam: 'barlow', size: 30, weight: 800, color: rival ? INK : SUB, align: 'center' }, 20);
     let rivalLines = tw(ctx, rivalText, rs) > iw - 24 ? wrap(ctx, rivalText, iw - 24, rs, 2) : [rivalText];
-    const cardH = () => 18 + crest + 8 + 16 + 6 + rivalLines.length * rs.size + 6 + (sub ? 16 : 0) + 16;
-    let free = bottom - topEnd - cardH() - timeH - infoH;
+    const cardH = () => 16 + crest + 8 + 16 + 6 + rivalLines.length * rs.size + 6 + (sub ? 16 : 0) + 14;
+    const freeNow = () => bottom - CONTENT_TOP - labelH - cardH() - timeH - infoH;
+    let free = freeNow();
     if (free < 36) {
-      crest = Math.max(48, crest - (36 - free));
-      free = bottom - topEnd - cardH() - timeH - infoH;
+      crest = Math.max(44, crest - (36 - free));
+      free = freeNow();
     }
     if (free < 24 && rivalLines.length > 1) {
       rs = { ...rs, size: 22 };
       rivalLines = wrap(ctx, rivalText, iw - 24, rs, 1);
-      free = bottom - topEnd - cardH() - timeH - infoH;
+      free = freeNow();
     }
     const gap = Math.max(10, free / (timeH ? 3 : 2));
 
+    let cy = CONTENT_TOP + gap;
+    line(ctx, tx.match, x0, cy, 16, fit(ctx, tx.match, iw, { size: 13, weight: 800, ls: 0.1, color: A }, 8));
+    if (second) line(ctx, second, x0, cy + 18, 21, fit(ctx, second, iw, { size: 17, weight: 600, color: INK }, 11));
+    cy += labelH;
+
     // Tarjeta del rival (solo su escudo)
-    let cy = topEnd + gap;
     const ch = cardH();
     rrect(ctx, x0, cy, iw, ch, 12);
     ctx.fillStyle = 'rgba(255,255,255,0.65)';
     ctx.fill();
     const ccx = x0 + iw / 2;
-    rivalCrest(ctx, img, ccx, cy + 18 + crest / 2, crest, A, rival);
-    let ty = cy + 18 + crest + 8;
+    rivalCrest(ctx, img, ccx, cy + 16 + crest / 2, crest, A, rival);
+    let ty = cy + 16 + crest + 8;
     line(ctx, tx.vs, ccx, ty, 16, { size: 13, color: SUB, align: 'center' });
     ty += 22;
     rivalLines.forEach((l) => {
@@ -696,7 +756,6 @@ function drawHorizontal(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     if (d.start) {
       line(ctx, d.start, x0, cy, 65, fit(ctx, d.start, iw, { fam: 'barlow', size: 76, weight: 800, color: INK }, 40));
       line(ctx, tx.kickoff, x0, cy + 69, 17, { size: 14, color: SUB });
-      cy += timeH + gap;
     }
 
     let ry = bottom - infoH;
@@ -722,22 +781,24 @@ function drawList(ctx: Ctx, { plan, assets, updated }: PosterInput) {
   const MUTED = '#6b6458';
   const SUB = '#4b4740';
   const RULE = '#ddd5c4';
+  /** Días libres: una línea fina y clara. */
+  const REST_INK = '#9a917f';
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, W, H);
   const L = 48;
   const R = W - 48;
 
   // Cabecera: título a la izquierda, escudo y nombre a la derecha
-  const nameS: TS = { size: 15, weight: 700, color: INK, align: 'center' };
-  const nameLines = plan.teamName ? wrap(ctx, plan.teamName, 220, nameS, 2) : [];
-  const bw = Math.max(58, ...nameLines.map((l) => tw(ctx, l, nameS)));
+  const teamS: TS = { size: 15, weight: 700, color: INK, align: 'center' };
+  const nameLines = plan.teamName ? wrap(ctx, plan.teamName, 220, teamS, 2) : [];
+  const bw = Math.max(58, ...nameLines.map((l) => tw(ctx, l, teamS)));
   const rightH = 69 + (nameLines.length ? 6 + nameLines.length * 18 : 0);
   const leftH = 16 + 8 + 48 + 6 + 29;
   const hh = Math.max(leftH, rightH);
   const top = 44;
   const rx = R - bw;
   ownCrest(ctx, assets.crest, rx + bw / 2 - 29, top + hh - rightH, 58, 69, A, plan.teamName);
-  nameLines.forEach((l, k) => line(ctx, l, rx + bw / 2, top + hh - rightH + 75 + k * 18, 18, nameS));
+  nameLines.forEach((l, k) => line(ctx, l, rx + bw / 2, top + hh - rightH + 75 + k * 18, 18, teamS));
   const lx = top + hh - leftH;
   const label = plan.subtitle ? `${tx.weekly} · ${plan.subtitle.toUpperCase()}` : tx.weekly;
   line(ctx, label, L, lx, 16, fit(ctx, label, rx - L - 18, { size: 13, weight: 700, ls: 0.16, color: A }, 9));
@@ -777,9 +838,27 @@ function drawList(ctx: Ctx, { plan, assets, updated }: PosterInput) {
   const NODEX = DAYX + 20;
   const CX = NODEX + 20;
   const CW = R - CX;
-  const ROWGAP = 14;
+  const REST_H = 26;
+  /** El partido va en una tarjeta: su rótulo queda `CARD_PAD` más abajo. */
+  const CARD_PAD = 20;
 
-  // Medidas de cada fila
+  // Nombres de los días con actividad: todos iguales (mismo tamaño y color).
+  const dayS: TS = {
+    size: commonSize(
+      ctx,
+      plan.days.flatMap((d, i) => (d.kind === 'rest' ? [] : [{ text: tx.days[i], maxW: 108 }])),
+      { weight: 700, size: 15 },
+      15,
+      11,
+    ),
+    weight: 700,
+    color: A,
+    align: 'right',
+  };
+  const restS: TS = { size: 13, weight: 500, color: REST_INK };
+  /** Línea base del nombre del día y del rótulo de la derecha. */
+  const nameBase = (y: number, d: PlanDay) => baseOf(y + (d.kind === 'match' ? CARD_PAD : 0), 18, { size: 15 });
+
   const chipsOf = (d: PlanDay): Chip[] => {
     const out: Chip[] = [];
     if (d.kind === 'training') {
@@ -795,25 +874,21 @@ function drawList(ctx: Ctx, { plan, assets, updated }: PosterInput) {
   const chipOpts = { accent: A, bg: '#ffffff', border: '#e6dfd0', ink: INK, draw: false };
   const timeText = (d: PlanDay) => (d.start ? (d.end ? `${d.start} – ${d.end}` : d.start) : '');
 
-  const heights = plan.days.map((d) => {
-    if (d.kind === 'rest') return 42;
+  // Alto de cada fila; lo que sobra se reparte por igual entre las filas.
+  const heights = plan.days.map((d, i) => {
+    if (d.kind === 'rest') return REST_H;
     if (d.kind === 'training') {
       const c = chips(ctx, chipsOf(d), CX, 0, CW, chipOpts);
       const n = d.note ? wrap(ctx, d.note, CW, { size: 14 }, 2).length : 0;
-      return Math.max(60, 16 + 6 + (timeText(d) ? 46 : 0) + (c ? 10 + c : 0) + (n ? 8 + n * 19 : 0));
+      return Math.max(62, 22 + (timeText(d) ? 46 : 0) + (c ? 10 + c : 0) + (n ? 8 + n * 19 : 0));
     }
-    return matchCard(d, plan.days.indexOf(d), 0, false);
+    return matchCard(d, i, 0, false);
   });
-  const natural = heights.reduce((s, h) => s + h, 0) + ROWGAP * 6;
+  const MIN_GAP = 14;
+  const natural = heights.reduce((s, v) => s + v, 0) + MIN_GAP * 6;
   const avail = areaBottom - areaTop;
-  const trainingRows = plan.days.filter(isTraining).length;
   const k = natural > avail ? avail / natural : 1;
-  const extra = natural < avail ? avail - natural : 0;
-  // El espacio que sobra se reparte entre los días con actividad (los descansos quedan compactos).
-  const active = plan.days.filter((d) => d.kind !== 'rest').length;
-  const share = (d: PlanDay) => (extra ? (trainingRows ? (isTraining(d) ? extra / trainingRows : 0) : d.kind !== 'rest' ? extra / Math.max(1, active) : 0) : 0);
-  const rowsH = plan.days.map((d, i) => heights[i] + share(d));
-  const spare = extra && !trainingRows && !active ? extra : 0;
+  const gap = MIN_GAP + (natural < avail ? Math.min(60, (avail - natural) / 6) : 0);
 
   ctx.save();
   if (k < 1) {
@@ -821,62 +896,62 @@ function drawList(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     ctx.scale(k, k);
     ctx.translate(-L, -areaTop);
   }
-  let y = areaTop + spare / 2;
-  const nodes: number[] = [];
-  plan.days.forEach((d, i) => {
-    nodes.push(y + (d.kind === 'rest' ? 13 : 12));
-    y += rowsH[i] + ROWGAP;
+  const tops: number[] = [];
+  let y = areaTop;
+  plan.days.forEach((_, i) => {
+    tops.push(y);
+    y += heights[i] + gap;
   });
+  const nodeY = (i: number) => (plan.days[i].kind === 'rest' ? tops[i] + REST_H / 2 : nameBase(tops[i], plan.days[i]) - 5.5);
+
   // Línea de tiempo
   ctx.fillStyle = RULE;
-  ctx.fillRect(NODEX - 1, nodes[0], 2, nodes[6] - nodes[0]);
+  ctx.fillRect(NODEX - 1, nodeY(0), 2, nodeY(6) - nodeY(0));
 
-  y = areaTop + spare / 2;
   plan.days.forEach((d, i) => {
+    const y = tops[i];
     const date = addDaysISO(plan.weekStart, i);
-    const dayName = tx.days[i];
     const n = dfmt(date, 'd', plan.lang);
     if (d.kind === 'rest') {
-      const nw = tw(ctx, n, { size: 22, weight: 700 });
-      line(ctx, n, DAYX, y, 26, { size: 22, weight: 700, color: MUTED, align: 'right' });
-      line(ctx, dayName, DAYX - nw - 6, y + 2, 26, { size: 15, weight: 600, color: MUTED, align: 'right' });
+      const b = baseOf(y, REST_H, restS);
+      at(ctx, `${tx.days[i]} ${n}`, DAYX, b, { ...restS, align: 'right' });
       ctx.beginPath();
-      ctx.arc(NODEX, nodes[i], 6, 0, Math.PI * 2);
+      ctx.arc(NODEX, nodeY(i), 4.5, 0, Math.PI * 2);
       ctx.fillStyle = PAPER;
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#b4aa96';
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#cdc4b0';
       ctx.stroke();
       const restText = d.note ? `${tx.rest} · ${d.note}` : tx.rest;
-      line(ctx, wrap(ctx, restText, CW, { size: 17, weight: 500 }, 1)[0], CX, y, 26, { size: 17, weight: 500, color: MUTED });
-    } else {
-      line(ctx, dayName, DAYX, y, 18, fit(ctx, dayName, 108, { size: 15, weight: 700, color: A, align: 'right' }, 11));
-      line(ctx, n, DAYX, y + 19, 40, { size: 40, weight: 800, ls: -0.02, color: INK, align: 'right' });
-      ctx.beginPath();
-      ctx.arc(NODEX, nodes[i], d.kind === 'match' ? 9 : 8, 0, Math.PI * 2);
-      ctx.fillStyle = A;
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = PAPER;
-      ctx.stroke();
-      ctx.fill();
-      if (d.kind === 'training') {
-        const ses = sessionLabel(d.session, tx);
-        const lab = ses ? `${tx.training} · ${ses.toUpperCase()}` : tx.training;
-        line(ctx, lab, CX, y, 16, fit(ctx, lab, CW, { size: 13, weight: 800, ls: 0.12, color: A }, 9));
-        let cy = y + 22;
-        const tt = timeText(d);
-        if (tt) {
-          line(ctx, tt, CX, cy, 44, fit(ctx, tt, CW, { size: 40, weight: 700, ls: -0.02, color: INK }, 24));
-          cy += 46;
-        }
-        const list = chipsOf(d);
-        if (list.length) cy += 10 + chips(ctx, list, CX, cy + 10, CW, { ...chipOpts, draw: true });
-        if (d.note) wrap(ctx, d.note, CW, { size: 14 }, 2).forEach((l, k) => line(ctx, l, CX, cy + 8 + k * 19, 19, { size: 14, color: MUTED }));
-      } else {
-        matchCard(d, i, y, true);
-      }
+      at(ctx, wrap(ctx, restText, CW, restS, 1)[0], CX, b, restS);
+      return;
     }
-    y += rowsH[i] + ROWGAP;
+    const nb = nameBase(y, d);
+    at(ctx, tx.days[i], DAYX, nb, dayS);
+    at(ctx, n, DAYX, nb + 39, { size: 40, weight: 800, ls: -0.02, color: INK, align: 'right' });
+    ctx.beginPath();
+    ctx.arc(NODEX, nodeY(i), 8, 0, Math.PI * 2);
+    ctx.fillStyle = A;
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = PAPER;
+    ctx.stroke();
+    ctx.fill();
+    if (d.kind === 'training') {
+      const ses = sessionLabel(d.session, tx);
+      const lab = ses ? `${tx.training} · ${ses.toUpperCase()}` : tx.training;
+      at(ctx, lab, CX, nb, fit(ctx, lab, CW, { size: 13, weight: 800, ls: 0.12, color: A }, 9));
+      let cy = y + 22;
+      const tt = timeText(d);
+      if (tt) {
+        line(ctx, tt, CX, cy, 44, fit(ctx, tt, CW, { size: 40, weight: 700, ls: -0.02, color: INK }, 24));
+        cy += 46;
+      }
+      const list = chipsOf(d);
+      if (list.length) cy += 10 + chips(ctx, list, CX, cy + 10, CW, { ...chipOpts, draw: true });
+      if (d.note) wrap(ctx, d.note, CW, { size: 14 }, 2).forEach((l, j) => line(ctx, l, CX, cy + 8 + j * 19, 19, { size: 14, color: MUTED }));
+    } else {
+      matchCard(d, i, y, true);
+    }
   });
   ctx.restore();
 
@@ -885,7 +960,7 @@ function drawList(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     const PX = 22;
     const iw = CW - PX * 2;
     const x0 = CX + PX;
-    const head = [d.competition ? `${tx.match} · ${d.competition.toUpperCase()}` : tx.match];
+    const head = d.competition ? `${tx.match} · ${d.competition.toUpperCase()}` : tx.match;
     const right = [roundLabel(d.round, tx), d.home === undefined ? '' : d.home ? tx.home : tx.away].filter(Boolean).join(' · ');
     const rival = (d.rival ?? '').trim();
     const rivalText = rival || tx.tbd;
@@ -900,17 +975,18 @@ function drawList(ctx: Ctx, { plan, assets, updated }: PosterInput) {
     const chipOptsCard = { accent: A, bg: '#ffffff', ink: INK, draw: false };
     const ch = list.length ? chips(ctx, list, x0, 0, iw, chipOptsCard) : 0;
     const noteLines = d.note ? wrap(ctx, d.note, iw, { size: 14 }, 2) : [];
-    const h = 20 + 18 + 16 + row2 + (ch ? 16 + ch : 0) + (noteLines.length ? 10 + noteLines.length * 19 : 0) + 20;
+    const h = CARD_PAD + 18 + 16 + row2 + (ch ? 16 + ch : 0) + (noteLines.length ? 10 + noteLines.length * 19 : 0) + 20;
     if (!draw) return h;
 
     rrect(ctx, CX, top, CW, h, 16);
     ctx.fillStyle = plan.soft;
     ctx.fill();
-    let y = top + 20;
-    const headS = fit(ctx, head[0], iw - tw(ctx, right, { size: 14, weight: 500 }) - 16, { size: 13, weight: 800, ls: 0.12, color: A }, 9);
-    line(ctx, head[0], x0, y, 18, headS);
-    if (right) line(ctx, right, x0 + iw, y, 18, { size: 14, weight: 500, color: SUB, align: 'right' });
-    y += 18 + 16;
+    // El rótulo comparte línea base con el nombre del día.
+    const nb = nameBase(top, d);
+    const headS = fit(ctx, head, iw - tw(ctx, right, { size: 14, weight: 500 }) - 16, { size: 13, weight: 800, ls: 0.12, color: A }, 9);
+    at(ctx, head, x0, nb, headS);
+    if (right) at(ctx, right, x0 + iw, nb, { size: 14, weight: 500, color: SUB, align: 'right' });
+    let y = top + CARD_PAD + 18 + 16;
     rivalCrest(ctx, assets.rivals[i] ?? null, x0 + 40, y + row2 / 2, 80, A, rival);
     const tx0 = x0 + 96;
     let ty = y + (row2 - textH) / 2;
@@ -930,7 +1006,7 @@ function drawList(ctx: Ctx, { plan, assets, updated }: PosterInput) {
       chips(ctx, list, x0, y + 16, iw, { ...chipOptsCard, draw: true });
       y += 16 + ch;
     }
-    noteLines.forEach((l, k) => line(ctx, l, x0, y + 10 + k * 19, 19, { size: 14, color: SUB }));
+    noteLines.forEach((l, j) => line(ctx, l, x0, y + 10 + j * 19, 19, { size: 14, color: SUB }));
     return h;
   }
 }
